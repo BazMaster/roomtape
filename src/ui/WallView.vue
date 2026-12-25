@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { Selection } from '../app/editor';
 import { formatMm, t } from '../app/i18n';
-import { shownValue, type Analysis } from '../core/analysis';
-import type { Room, Wall } from '../core/model';
-import { isOpening, placeObject, type Rectangle } from '../core/objects';
+import { shownValue, type Analysis, type ObjectField } from '../core/analysis';
+import { dragEdge, liftObject, slideObject, type Edge, type ObjectDrag } from '../core/drag';
+import type { Room, Wall, WallObject } from '../core/model';
+import type { NumberPlace } from '../core/numbers';
+import { isOpening, placeObject } from '../core/objects';
+import { placeId } from '../core/guide';
 import { cornerNumber, objectName, wallName } from './describe';
+import { useDrag } from './useDrag';
 import { useSize } from './useSize';
 
 const props = withDefaults(
@@ -14,7 +18,12 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
     select: [selection: Selection | null];
-    move: [object: string, offset: number];
+    /** A thing was dragged. */
+    change: [object: WallObject];
+    /** A number was touched. */
+    edit: [place: NumberPlace];
+    /** This number holds what the person tried to drag. */
+    locked: [place: NumberPlace];
 }>();
 
 const svg = ref<SVGSVGElement | null>(null);
@@ -49,14 +58,13 @@ const problems = computed(() => {
     return new Set(ids);
 });
 
-const drag = ref<{ object: string; startX: number; moved: number } | null>(null);
+/** The thing under the finger, as it would be if it were let go now. Shallow: the storage refuses Vue proxies. */
+const dragged = shallowRef<WallObject | null>(null);
 
 const items = computed(() =>
-    props.wall.objects.map((object) => {
-        const placed = placeObject(object, length.value);
-        const shift = drag.value?.object === object.id ? drag.value.moved : 0;
-        const box: Rectangle = { ...placed, left: placed.left + shift, right: placed.right + shift };
-        const offset = object.offset.mm + (object.from === 'left' ? shift : -shift);
+    props.wall.objects.map((stored) => {
+        const object = dragged.value?.id === stored.id ? dragged.value : stored;
+        const box = placeObject(object, length.value);
         return {
             object,
             box,
@@ -77,12 +85,22 @@ const items = computed(() =>
                 : object.from === 'left'
                   ? box.right - 40
                   : box.left + 40,
-            offsetText: `${sign(object.offset.measured && shift === 0)}${formatMm(offset)}`,
+            offsetText: `${sign(object.offset.measured)}${formatMm(object.offset.mm)}`,
             bottomText: `${sign(object.bottom.measured)}${formatMm(object.bottom.mm)}`,
-            sizeText: `${sign(object.width.measured)}${formatMm(object.width.mm)} × ${sign(object.height.measured)}${formatMm(object.height.mm)}`,
+            widthText: `${sign(object.width.measured)}${formatMm(object.width.mm)}`,
+            heightText: `${sign(object.height.measured)}${formatMm(object.height.mm)}`,
+            sizeY: sizeY(object, y(box.top)),
         };
     }),
 );
+
+/** Width and height stand above the thing, never on the line of the ceiling, and inside when the drawing ends there. */
+function sizeY(object: WallObject, top: number): number {
+    const ceiling = y(height.value);
+    let above = top - (isOpening(object.kind) ? 20 : 30);
+    if (Math.abs(above - ceiling) < 14) above = ceiling - 10;
+    return above > 14 ? above : top + 32;
+}
 
 /** On screen only the selected object has dimensions; on paper there is nothing to click, so all have. */
 const dimensioned = computed(() => items.value.filter((item) => props.still || item.selected));
@@ -91,30 +109,102 @@ function pick(object: string): void {
     emit('select', { what: 'object', wall: props.wall.id, object });
 }
 
-function onDown(event: PointerEvent, object: string): void {
-    if (props.still || event.button !== 0) return;
-    pick(object);
-    drag.value = { object, startX: event.clientX, moved: 0 };
-    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+type Target = { object: string } | { place: NumberPlace };
+/** What was really touched. Phones move a click to the nearest thing that can be clicked, the first contact is exact. */
+let touched: Target | null = null;
+
+function tap(clicked: Target): void {
+    if (props.still) return;
+    const target = touched ?? clicked;
+    if ('place' in target) emit('edit', target.place);
+    else pick(target.object);
 }
 
-function onMove(event: PointerEvent): void {
-    if (!drag.value) return;
-    const pixels = event.clientX - drag.value.startX;
-    // A few pixels are a shaky finger, not a move. Dragging goes in steps of 10 mm.
-    if (drag.value.moved === 0 && Math.abs(pixels) < 6) return;
-    drag.value.moved = Math.round(pixels / scale.value / 10) * 10;
+const startDrag = useDrag();
+
+/** `change` answers where the thing goes when the finger has moved so far, in millimetres, y up. */
+function follow(event: PointerEvent, object: WallObject, change: (dx: number, dy: number) => ObjectDrag): void {
+    if (props.still) return;
+    let lock: ObjectField | null = null;
+    startDrag(event, {
+        move(dx, dy) {
+            const result = change(dx / scale.value, -dy / scale.value);
+            lock = result.lock;
+            dragged.value = result.object;
+        },
+        end() {
+            const { value } = dragged;
+            dragged.value = null;
+            pick(object.id);
+            if (value) emit('change', value);
+            else if (lock) emit('locked', { what: 'object', wall: props.wall.id, object: object.id, field: lock });
+        },
+        cancel: () => (dragged.value = null),
+    });
 }
 
-function onUp(): void {
-    const done = drag.value;
-    drag.value = null;
-    const object = props.wall.objects.find((item) => item.id === done?.object);
-    if (!done || !object || done.moved === 0) return;
-    const wanted = object.offset.mm + (object.from === 'left' ? done.moved : -done.moved);
-    const most = Math.max(0, Math.floor(length.value - object.width.mm));
-    emit('move', object.id, Math.min(Math.max(0, wanted), most));
+/** One drag goes either sideways or up and down, so it never changes both distances. */
+function onBody(event: PointerEvent, object: WallObject): void {
+    touched = { object: object.id };
+    let sideways: boolean | null = null;
+    follow(event, object, (dx, dy) => {
+        // A door stands on the floor.
+        sideways ??= object.kind === 'door' || Math.abs(dx) >= Math.abs(dy);
+        return sideways ? slideObject(object, dx, length.value) : liftObject(object, dy, height.value);
+    });
 }
+
+function onEdge(event: PointerEvent, object: WallObject, edge: Edge): void {
+    follow(event, object, (dx, dy) =>
+        dragEdge(object, edge, edge === 'left' || edge === 'right' ? dx : dy, length.value, height.value),
+    );
+}
+
+/** Below this size in pixels a finger cannot tell the edges apart; the numbers can still be touched. */
+const EDGE_MIN = 24;
+
+/** A handle on every edge of the selected thing. */
+const handles = computed(() => {
+    const item = items.value.find(({ selected }) => selected);
+    if (!item || props.still) return [];
+    const { object, box } = item;
+    const [left, right, top, bottom] = [x(box.left), x(box.right), y(box.top), y(box.bottom)];
+    // On a small thing the handles stand outside, so that its middle can still be grabbed.
+    const away = (size: number): number => (size < 64 ? 12 : 0);
+    const [ax, ay] = [away(right - left), away(bottom - top)];
+    const list: { edge: Edge; x: number; y: number; fields: ObjectField[] }[] = [];
+    if (right - left >= EDGE_MIN) {
+        const middle = (top + bottom) / 2;
+        list.push({ edge: 'left', x: left - ax, y: middle, fields: object.from === 'left' ? ['offset', 'width'] : ['width'] });
+        list.push({ edge: 'right', x: right + ax, y: middle, fields: object.from === 'right' ? ['offset', 'width'] : ['width'] });
+    }
+    if (bottom - top >= EDGE_MIN) {
+        const middle = (left + right) / 2;
+        list.push({ edge: 'top', x: middle, y: top - ay, fields: ['height'] });
+        if (object.kind !== 'door') list.push({ edge: 'bottom', x: middle, y: bottom + ay, fields: ['bottom', 'height'] });
+    }
+    return list.map((handle) => ({ ...handle, object, held: handle.fields.some((field) => object[field]!.measured) }));
+});
+
+/** Everything in this view that opens when its number is touched. */
+const numbers = computed(() => {
+    if (props.still) return [];
+    const list: { place: NumberPlace; x: number; y: number }[] = [
+        { place: { what: 'length', wall: props.wall.id }, x: x(length.value / 2), y: y(0) + 34 },
+        { place: { what: 'ceiling' }, x: x(0) - 34, y: y(height.value / 2) },
+    ];
+    for (const item of dimensioned.value) {
+        const { object, box } = item;
+        const place = (field: ObjectField): NumberPlace => ({ what: 'object', wall: props.wall.id, object: object.id, field });
+        const middle = (x(box.left) + x(box.right)) / 2;
+        if (object.bottom.mm > 0) list.push({ place: place('bottom'), x: x(item.bottomLine) + 24, y: (y(box.bottom) + y(0)) / 2 });
+        if (object.offset.mm > 0) {
+            list.push({ place: place('offset'), x: (x(item.offsetLine[0]!) + x(item.offsetLine[1]!)) / 2, y: y((box.bottom + box.top) / 2) - 11 });
+        }
+        list.push({ place: place('width'), x: middle - 30, y: item.sizeY - 4 }, { place: place('height'), x: middle + 30, y: item.sizeY - 4 });
+    }
+    return list;
+});
 </script>
 
 <template>
@@ -124,6 +214,7 @@ function onUp(): void {
         :viewBox="`0 0 ${size.width} ${size.height}`"
         :role="still ? 'img' : 'group'"
         :aria-label="t('wallViewLabel', { wall: wallName(room, wall.id) })"
+        @pointerdown.capture="touched = null"
         @click.self="emit('select', { what: 'wall', wall: wall.id })"
     >
         <rect
@@ -144,7 +235,7 @@ function onUp(): void {
         </g>
 
         <g
-            v-for="item in items"
+            v-for="(item, i) in items"
             :key="item.object.id"
             class="item"
             :class="[item.object.kind, { selected: item.selected, wrong: item.wrong, opening: isOpening(item.object.kind) }]"
@@ -152,10 +243,8 @@ function onUp(): void {
             :tabindex="still ? undefined : 0"
             :aria-label="still ? undefined : item.name"
             :aria-pressed="still ? undefined : item.selected"
-            @pointerdown="onDown($event, item.object.id)"
-            @pointermove="onMove"
-            @pointerup="onUp"
-            @pointercancel="drag = null"
+            @pointerdown="onBody($event, wall.objects[i]!)"
+            @click="tap({ object: item.object.id })"
             @keydown.enter.prevent="pick(item.object.id)"
             @keydown.space.prevent="pick(item.object.id)"
         >
@@ -234,12 +323,15 @@ function onUp(): void {
             <text
                 v-if="!still"
                 class="halo"
+                :class="{ inside: item.sizeY > y(item.box.top) }"
                 :x="(x(item.box.left) + x(item.box.right)) / 2"
-                :y="y(item.box.top) - (isOpening(item.object.kind) ? 9 : 25)"
+                :y="item.sizeY"
                 font-size="13"
                 text-anchor="middle"
             >
-                {{ item.sizeText }}
+                <tspan :x="(x(item.box.left) + x(item.box.right)) / 2 - 9" text-anchor="end">{{ item.widthText }}</tspan>
+                <tspan :x="(x(item.box.left) + x(item.box.right)) / 2" text-anchor="middle">×</tspan>
+                <tspan :x="(x(item.box.left) + x(item.box.right)) / 2 + 9" text-anchor="start">{{ item.heightText }}</tspan>
             </text>
         </g>
 
@@ -258,6 +350,31 @@ function onUp(): void {
             <text :x="x(end * length)" :y="y(0) + 20" font-size="12" text-anchor="middle" dominant-baseline="central">
                 {{ cornerNumber(room, room.walls[(index + end) % room.walls.length]!.id) }}
             </text>
+        </g>
+
+        <!-- Places to touch, on top of the drawing. The panel has the same numbers for keyboards. -->
+        <rect
+            v-for="number in numbers"
+            :key="placeId(number.place)"
+            class="number-touch"
+            :data-place="placeId(number.place)"
+            :x="number.x - 28"
+            :y="number.y - 18"
+            width="56"
+            height="36"
+            @pointerdown="touched = { place: number.place }"
+            @click="tap({ place: number.place })"
+        />
+        <g
+            v-for="handle in handles"
+            :key="handle.edge"
+            class="handle"
+            :class="[handle.edge, { held: handle.held }]"
+            :data-edge="handle.edge"
+            @pointerdown="onEdge($event, handle.object, handle.edge)"
+        >
+            <circle class="touch" :cx="handle.x" :cy="handle.y" r="20" />
+            <circle class="knob" :cx="handle.x" :cy="handle.y" r="7" />
         </g>
     </svg>
 </template>
@@ -287,8 +404,41 @@ function onUp(): void {
 .item {
     cursor: grab;
     outline: none;
-    /* The page must not scroll while an object is dragged sideways. */
-    touch-action: pan-y;
+}
+
+.dimensions {
+    pointer-events: none;
+}
+
+.dimensions .inside {
+    --halo: var(--tape);
+
+    fill: var(--tape-ink);
+}
+
+.number-touch {
+    fill: transparent;
+    cursor: pointer;
+}
+
+.handle {
+    cursor: ew-resize;
+}
+
+.handle.top,
+.handle.bottom {
+    cursor: ns-resize;
+}
+
+.knob {
+    fill: var(--sheet);
+    stroke: var(--ink);
+    stroke-width: 2.5;
+}
+
+/* A measured number holds this edge. */
+.held .knob {
+    fill: var(--ink);
 }
 
 .touch {

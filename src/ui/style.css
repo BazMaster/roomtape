@@ -253,6 +253,12 @@ select {
     stroke: none;
 }
 
+/* A finger drags walls and things here, so the browser must not take the touch for scrolling.
+   Browsers ignore this property on groups inside a drawing, so it stands on the whole one. */
+.drawing[role='group'] {
+    touch-action: none;
+}
+
 /* Keeps text readable where it crosses a line. */
 .drawing text.halo {
     paint-order: stroke;

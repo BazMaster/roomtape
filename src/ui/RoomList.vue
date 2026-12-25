@@ -58,25 +58,6 @@ function onFile(event: Event): void {
                 <p class="soft">{{ t('intro') }}</p>
             </div>
 
-            <section v-if="exampleOffered" class="example">
-                <!-- Two numbers that cannot both be true: the whole idea in one picture -->
-                <svg viewBox="0 0 190 110" aria-hidden="true">
-                    <path d="M12 14h166v48H96v36H12z" class="shape" />
-                    <path d="M12 14v84" class="bad" />
-                    <path d="M12 14 178 62M12 14 96 62M12 14l84 84M12 98 96 62" class="control" />
-                </svg>
-                <div>
-                    <h2>{{ t('exampleTitle') }}</h2>
-                    <p>{{ t('exampleText') }}</p>
-                    <div class="actions">
-                        <button type="button" class="button main" @click="emit('example')">{{ t('exampleOpen') }}</button>
-                        <button type="button" class="button plain" @click="exampleOffered = false">
-                            {{ t('exampleClose') }}
-                        </button>
-                    </div>
-                </div>
-            </section>
-
             <section>
                 <h2>{{ t('newRoom') }}</h2>
                 <div class="actions">
@@ -97,6 +78,25 @@ function onFile(event: Event): void {
                         {{ t('importFile') }}
                         <input type="file" accept=".json,application/json" class="visually-hidden" @change="onFile" />
                     </label>
+                </div>
+            </section>
+
+            <section v-if="exampleOffered" class="example">
+                <!-- Two numbers that cannot both be true: the whole idea in one picture -->
+                <svg viewBox="0 0 190 110" aria-hidden="true">
+                    <path d="M12 14h166v48H96v36H12z" class="shape" />
+                    <path d="M12 14v84" class="bad" />
+                    <path d="M12 14 178 62M12 14 96 62M12 14l84 84M12 98 96 62" class="control" />
+                </svg>
+                <div>
+                    <h2>{{ t('exampleTitle') }}</h2>
+                    <p>{{ t('exampleText') }}</p>
+                    <div class="actions">
+                        <button type="button" class="button main" @click="emit('example')">{{ t('exampleOpen') }}</button>
+                        <button type="button" class="button plain" @click="exampleOffered = false">
+                            {{ t('exampleClose') }}
+                        </button>
+                    </div>
                 </div>
             </section>
 

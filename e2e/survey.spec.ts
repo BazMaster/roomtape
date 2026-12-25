@@ -101,12 +101,20 @@ test('puts things on a wall and warns when they do not fit', async ({ page }) =>
     await page.getByRole('tab', { name: 'Wall', exact: true }).click();
     const door = page.getByRole('group', { name: 'Wall A seen' }).getByRole('button', { name: 'Door' });
     await expect(door).toHaveAttribute('aria-pressed', 'true');
-    const box = (await door.boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 150, y, { steps: 5 });
-    await page.mouse.up();
+    const dragLeft = async (): Promise<void> => {
+        const box = (await door.locator('.shape').boundingBox())!;
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 150, y, { steps: 5 });
+        await page.mouse.up();
+    };
+    // A typed distance counts as measured and holds the door until the person says it is a guess.
+    await dragLeft();
+    await expect(page.getByText('Door: distance from the corner is measured, so dragging does not change it.')).toBeVisible();
+    await expect(page.getByText('does not fit on the wall')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Distance from the corner: mark as assumed' }).click();
+    await dragLeft();
     await expect(page.getByText('does not fit on the wall')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Distance from the corner: mark as measured' })).toBeVisible();
 });

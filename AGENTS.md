@@ -37,6 +37,7 @@ Ports: use only 8170-8179.
 - `src/core` is plain calculation: no Vue, no Three.js, no browser. Its own `tsconfig.json` and ESLint enforce this.
 - Never change a typed number. If the drawing has to differ, say so next to the number and in the exported files.
 - Never mark a number as measured unless a person typed or confirmed it. Do not prefill a control field.
+- Dragging changes guesses only, never a measured number.
 - Name one number as wrong only when leaving it out makes the rest agree and helps clearly more than any other. Reading errors are normal. `tests/core/noise.test.ts` protects this rule.
 - Typed lengths are whole millimetres, typed angles are tenths of a degree. Round only when showing or exporting.
 - Rooms from files and from storage go through the same strict reader, `readRoomData`.

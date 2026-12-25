@@ -2,17 +2,22 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Editor } from '../app/editor';
 import { t, type MessageKey } from '../app/i18n';
+import { newId } from '../app/newId';
 import { changeObject } from '../core/edit';
-import { LIMITS } from '../core/model';
+import { nextStep, placeId } from '../core/guide';
+import { LIMITS, type WallObject } from '../core/model';
+import { numberAt, setNumber, type NumberPlace } from '../core/numbers';
 import AppIcon from './AppIcon.vue';
 import CheckPanel from './CheckPanel.vue';
-import { wallName } from './describe';
+import { placeName, wallName } from './describe';
 import FilesPanel from './FilesPanel.vue';
 import MeasurePanel from './MeasurePanel.vue';
+import NumberSheet from './NumberSheet.vue';
 import ObjectsPanel from './ObjectsPanel.vue';
 import PlanView from './PlanView.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import SpaceView from './SpaceView.vue';
+import StepBar from './StepBar.vue';
 import TabBar from './TabBar.vue';
 import TapeProgress from './TapeProgress.vue';
 import WallView from './WallView.vue';
@@ -24,6 +29,13 @@ const VIEWS = ['plan', 'wall', 'space'] as const;
 const PANELS = ['measure', 'check', 'objects', 'files'] as const;
 const view = ref<(typeof VIEWS)[number]>('plan');
 const panel = ref<(typeof PANELS)[number]>('measure');
+/** On a phone the numbers are hidden at first, so that the drawing has the screen. Wide screens always show both. */
+const panelOpen = ref(false);
+
+function openPanel(id: (typeof PANELS)[number]): void {
+    panel.value = id;
+    panelOpen.value = true;
+}
 
 const views = computed(() => VIEWS.map((id) => ({ id, label: t(`view_${id}`) })));
 const panels = computed(() =>
@@ -57,10 +69,53 @@ function step(by: 1 | -1): void {
     select({ what: 'wall', wall: next.id });
 }
 
-function moveObject(object: string, mm: number): void {
-    change((old) =>
-        changeObject(old, currentWall.value.id, object, (item) => ({ ...item, offset: { mm, measured: false } })),
-    );
+function replaceObject(object: WallObject): void {
+    change((old) => changeObject(old, currentWall.value.id, object.id, () => object));
+}
+
+// --- one number at a time ---------------------------------------------------------------
+
+/** The number in the sheet. `guided` goes on to the next one after each answer. */
+const sheet = ref<{ place: NumberPlace; guided: boolean } | null>(null);
+/** Skipped places are asked again the next time. */
+const skipped = new Set<string>();
+/** The number that held what the person tried to drag. */
+const locked = ref<NumberPlace | null>(null);
+// At once, not later: a drag may select a thing and report its lock in the same moment.
+watch([room, selection, view], () => (locked.value = null), { flush: 'sync' });
+
+const lockedText = computed(() => {
+    const place = locked.value;
+    const number = place && numberAt(room.value, analysis.value, place);
+    if (!number) return '';
+    return t(number.status === 'derived' ? 'lockedDerived' : 'lockedText', { name: placeName(room.value, place) });
+});
+
+function editNumber(place: NumberPlace, guided = false): void {
+    locked.value = null;
+    sheet.value = { place, guided };
+}
+
+function closeSheet(): void {
+    sheet.value = null;
+    skipped.clear();
+}
+
+function goOn(): void {
+    const step = nextStep(room.value, analysis.value, skipped);
+    if (sheet.value?.guided && step.do === 'measure') sheet.value = { place: step.place, guided: true };
+    else closeSheet();
+}
+
+function saveNumber(value: number, measured: boolean): void {
+    const { place } = sheet.value!;
+    change((old) => setNumber(old, place, value, measured, newId));
+    goOn();
+}
+
+function skipNumber(): void {
+    skipped.add(placeId(sheet.value!.place));
+    goOn();
 }
 
 function rename(event: Event): void {
@@ -118,7 +173,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             <section class="drawings" :aria-label="t('views')">
                 <TabBar v-model="view" name="view" :label="t('views')" :tabs="views" />
                 <div id="view-panel" class="canvas" role="tabpanel" :aria-labelledby="`view-${view}`">
-                    <PlanView v-if="view === 'plan'" :room="room" :analysis="analysis" :selection="selection" @select="select" />
+                    <PlanView
+                        v-if="view === 'plan'"
+                        :room="room"
+                        :analysis="analysis"
+                        :selection="selection"
+                        @select="select"
+                        @edit="editNumber"
+                        @reshape="(next) => change(() => next)"
+                        @locked="locked = $event"
+                    />
                     <template v-else-if="view === 'wall'">
                         <WallView
                             :room="room"
@@ -126,7 +190,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                             :wall="currentWall"
                             :selection="selection"
                             @select="select"
-                            @move="moveObject"
+                            @change="replaceObject"
+                            @edit="editNumber"
+                            @locked="locked = $event"
                         />
                         <div class="steps">
                             <button type="button" class="button icon plain" :aria-label="t('previousWall')" @click="step(-1)">
@@ -140,21 +206,54 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                         </div>
                     </template>
                     <SpaceView v-else :room="room" :analysis="analysis" :selection="selection" @select="select" />
+                    <div v-if="locked" class="locked notice" role="status">
+                        <p>{{ lockedText }}</p>
+                        <button type="button" class="button" @click="editNumber(locked)">{{ t('lockedChange') }}</button>
+                        <button type="button" class="button icon plain" :aria-label="t('close')" @click="locked = null">
+                            <AppIcon name="close" />
+                        </button>
+                    </div>
                 </div>
                 <TapeProgress :known="analysis.progress.known" :total="analysis.progress.total" />
+                <StepBar
+                    class="step-bar"
+                    :room="room"
+                    :analysis="analysis"
+                    :selection="selection"
+                    :view="view"
+                    @edit="editNumber"
+                    @open="openPanel"
+                    @front="view = 'wall'"
+                />
             </section>
 
-            <section class="side" :aria-label="t('panels')">
-                <TabBar v-model="panel" name="panel" :label="t('panels')" :tabs="panels" />
+            <section class="side" :class="{ closed: !panelOpen }" :aria-label="t('panels')">
+                <div class="side-head">
+                    <TabBar v-model="panel" name="panel" :label="t('panels')" :tabs="panels" @pick="panelOpen = true" />
+                    <button type="button" class="button icon plain fold" :aria-label="t('closePanel')" @click="panelOpen = false">
+                        <AppIcon name="down" />
+                    </button>
+                </div>
                 <div id="panel-panel" ref="content" class="content" role="tabpanel" :aria-labelledby="`panel-${panel}`">
                     <MeasurePanel v-if="panel === 'measure'" :editor="editor" />
                     <CheckPanel v-else-if="panel === 'check'" :editor="editor" />
-                    <ObjectsPanel v-else-if="panel === 'objects'" :editor="editor" />
+                    <!-- On a phone the new thing is under the panel: show it. -->
+                    <ObjectsPanel v-else-if="panel === 'objects'" :editor="editor" @added="panelOpen = false" />
                     <FilesPanel v-else :editor="editor" :sheet-link="`#/room/${room.id}/sheet`" />
                     <footer><SettingsMenu /></footer>
                 </div>
             </section>
         </main>
+        <NumberSheet
+            v-if="sheet"
+            :room="room"
+            :analysis="analysis"
+            :place="sheet.place"
+            :guided="sheet.guided"
+            @save="saveNumber"
+            @skip="skipNumber"
+            @close="closeSheet"
+        />
     </div>
 </template>
 
@@ -243,6 +342,17 @@ main {
     pointer-events: auto;
 }
 
+.locked {
+    position: absolute;
+    inset: auto 0 0;
+}
+
+/* Only a phone needs these: a wide screen shows all numbers beside the drawing. */
+.step-bar,
+.fold {
+    display: none;
+}
+
 .hint {
     margin-left: auto;
     padding-right: 0.75rem;
@@ -256,7 +366,9 @@ main {
     background: var(--sheet);
 }
 
-.side > :first-child {
+.side-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     border-bottom: 1px solid var(--line);
     background: var(--sheet);
 }
@@ -278,6 +390,32 @@ footer {
     main {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: minmax(13rem, 42%) minmax(0, 1fr);
+    }
+
+    main:has(.closed) {
+        grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .closed .content,
+    .closed .fold {
+        display: none;
+    }
+
+    .closed :deep([role='tab']) {
+        border-bottom-color: transparent;
+        font-weight: 400;
+    }
+
+    .fold {
+        display: inline-flex;
+    }
+
+    .drawings:has(+ .closed) .step-bar {
+        display: flex;
+    }
+
+    .drawings:has(+ .closed) {
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
     }
 
     .drawings {

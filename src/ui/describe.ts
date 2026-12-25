@@ -1,5 +1,6 @@
 import type { Analysis, Finding, NumberState, NumberStatus, Unmeasured } from '../core/analysis';
 import { wallLetter, type ObjectKind, type Room } from '../core/model';
+import type { NumberPlace } from '../core/numbers';
 import type { NumberKey } from '../core/outline';
 import type { Selection } from '../app/editor';
 import { formatAngle, formatDifference, formatMm, language, t, type MessageKey } from '../app/i18n';
@@ -50,6 +51,23 @@ export function selectionOf(key: NumberKey): Selection {
     const [kind, id] = splitKey(key);
     if (kind === 'diagonal') return { what: 'diagonal', diagonal: id };
     return { what: kind === 'length' ? 'wall' : 'corner', wall: id };
+}
+
+export function placeName(room: Room, place: NumberPlace): string {
+    switch (place.what) {
+        case 'ceiling':
+            return t('ceiling');
+        case 'length':
+            return wallName(room, place.wall);
+        case 'angle':
+            return cornerName(room, place.wall);
+        case 'diagonal':
+            return t('diagonalN', { a: cornerNumber(room, place.from), b: cornerNumber(room, place.to) });
+        case 'object': {
+            const field = t(`field_${place.field}` satisfies MessageKey).toLocaleLowerCase(language.value);
+            return `${objectName(room, place.wall, place.object)}: ${field}`;
+        }
+    }
 }
 
 export function withUnit(key: NumberKey, value: number): string {

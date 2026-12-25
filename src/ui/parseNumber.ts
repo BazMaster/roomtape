@@ -1,3 +1,7 @@
+import { formatAngle, formatMm, t } from '../app/i18n';
+
+export type Unit = 'mm' | 'deg';
+
 /** People and keyboards put spaces between thousands: "3 600", also non-breaking ones. */
 function withoutSpaces(text: string): string {
     return text.replace(/\s/g, '');
@@ -19,4 +23,13 @@ export function parseAngle(text: string): number | null {
     const clean = withoutSpaces(text).replace(/°$/, '');
     if (!/^\d{1,3}([.,]\d)?$/.test(clean)) return null;
     return Math.round(Number(clean.replace(',', '.')) * 10);
+}
+
+/** Reads what a person typed, or explains what is wrong with it. */
+export function readTyped(text: string, unit: Unit, min: number, max: number): { value: number } | { error: string } {
+    const value = unit === 'mm' ? parseMm(text) : parseAngle(text);
+    if (value === null) return { error: t(unit === 'mm' ? 'errorWhole' : 'errorAngle') };
+    const format = unit === 'mm' ? formatMm : formatAngle;
+    if (value < min || value > max) return { error: t('errorRange', { min: format(min), max: format(max) }) };
+    return { value };
 }
