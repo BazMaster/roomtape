@@ -9,6 +9,8 @@
 - English, Romanian, Russian; light and dark theme
 - Unit tests, end-to-end tests in Chromium, Firefox and WebKit
 
+Random rooms with reading errors of 2 mm and 3 mm: results in the README, reasons in decision 2.
+
 Checked that the tests notice broken rules: naming a suspect when there are several candidates, and stopping automatic saving too early, both make tests fail.
 
 ## Known gaps

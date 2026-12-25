@@ -23,7 +23,7 @@ RoomTape checks room measurements while the person is still in the room. Type ta
 | Install | `npm ci` |
 | Start on http://localhost:8170 | `npm run dev` |
 | Unit and component tests | `npm test` |
-| One test | `npm test -- -t "never accuses"` |
+| One test | `npm test -- -t "stays quiet"` |
 | Types, lint | `npm run typecheck`, `npm run lint` |
 | End-to-end tests in three browsers | `npx playwright install`, then `npm run test:e2e` |
 | One browser | `npm run test:e2e -- --project=firefox` |
@@ -37,7 +37,7 @@ Ports: use only 8170-8179.
 - `src/core` is plain calculation: no Vue, no Three.js, no browser. Its own `tsconfig.json` and ESLint enforce this.
 - Never change a typed number. If the drawing has to differ, say so next to the number and in the exported files.
 - Never mark a number as measured unless a person typed or confirmed it. Do not prefill a control field.
-- Accuse one number only when leaving out exactly that number makes all the others agree. The random-room test protects this rule.
+- Name one number as wrong only when leaving it out makes the rest agree and helps clearly more than any other. Reading errors are normal. `tests/core/noise.test.ts` protects this rule.
 - Typed lengths are whole millimetres, typed angles are tenths of a degree. Round only when showing or exporting.
 - Rooms from files and from storage go through the same strict reader, `readRoomData`.
 - A change of the file format needs a new `FILE_VERSION` and a reader for the old one.

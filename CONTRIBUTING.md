@@ -26,4 +26,4 @@ npm run test:e2e
 - Add new texts in all three languages: `src/app/i18n/en.ts`, `ro.ts`, `ru.ts`.
 - Use invented rooms only.
 
-The most important rule of the project: a typed number is never changed, and a number is called wrong only when the data proves it. See [docs/decisions](docs/decisions).
+The most important rule of the project: a typed number is never changed, and a number is called wrong only when it stands out clearly from ordinary reading errors. See [docs/decisions](docs/decisions).

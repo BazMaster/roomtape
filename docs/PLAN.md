@@ -28,7 +28,7 @@ The way of a number: a field sends it to `editor.change`, which makes a new room
 ## Acceptance criteria
 
 - [x] A typed number is never changed by the app
-- [x] In random rooms with one mistake no innocent number is named
+- [x] In random rooms with one mistake and reading errors of 2 mm, an innocent number is named in at most 2% of the rooms
 - [x] JSON reads back exactly; bad files are refused with the place of the problem
 - [x] DXF and OBJ are read back by independent readers
 - [x] A reload, a lost network and an app update keep the room

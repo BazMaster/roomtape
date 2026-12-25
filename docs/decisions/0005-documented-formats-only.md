@@ -8,4 +8,4 @@
 
 DXF R12 has no field for units, so a comment in the file says millimetres. Text is plain ASCII. Assumed lengths are written with `~` on a layer of their own, and a length that disagrees with the others with `?`.
 
-**Cost.** A program that cannot open DXF or OBJ gets only the printed sheet. Reading files back in tests does not prove that a certain CAD program shows them well.
+**Cost.** A program that cannot open DXF or OBJ gets only the printed sheet. The Three.js loader reads our OBJ in the tests. The npm package dxf-parser read our DXF in a manual check; it is not a dependency because its last release is from 2022. None of this proves that a certain CAD program shows them well.
