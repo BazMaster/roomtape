@@ -1,0 +1,274 @@
+/*
+ * The look comes from a survey sheet: cool drafting film, dark green ink and one
+ * yellow, the colour of a steel tape. Yellow means "selected" or "known", never decoration.
+ * Lines carry meaning everywhere: solid is measured, dotted follows, dashed is assumed.
+ */
+:root,
+[data-theme='light'] {
+    color-scheme: light;
+    --film: #e6ecea;
+    --sheet: #fbfcfb;
+    --field: #ffffff;
+    --ink: #17302e;
+    --ink-soft: #4a615e;
+    --line: #c2cecb;
+    --line-strong: #8a9d99;
+    --floor: #f0f4f2;
+    --wall: #ffffff;
+    --tape: #f4be1a;
+    --tape-ink: #221a00;
+    --wrong: #b93415;
+    --wrong-back: #fbe9e3;
+    --warn-back: #fdf3d2;
+    --assumed: #775900;
+    --derived: #265b86;
+    --good: #1b6b4f;
+}
+
+[data-theme='dark'] {
+    color-scheme: dark;
+    --film: #0e1919;
+    --sheet: #162525;
+    --field: #0f1c1c;
+    --ink: #e3edea;
+    --ink-soft: #a1b5b1;
+    --line: #2f4443;
+    --line-strong: #64807c;
+    --floor: #1c2e2d;
+    --wall: #4a6562;
+    --tape: #f4be1a;
+    --tape-ink: #221a00;
+    --wrong: #ff8f70;
+    --wrong-back: #3a1f19;
+    --warn-back: #362d12;
+    --assumed: #e6bd52;
+    --derived: #8fc1ea;
+    --good: #74cda7;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    background: var(--film);
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    min-height: 100svh;
+    background: var(--film);
+    color: var(--ink);
+    font:
+        400 1rem/1.45 system-ui,
+        'Segoe UI',
+        Roboto,
+        sans-serif;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+fieldset,
+figure {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+ul,
+ol {
+    list-style: none;
+}
+
+h2 {
+    font-size: 1.0625rem;
+    font-weight: 650;
+}
+
+h3 {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+button,
+input,
+select {
+    font: inherit;
+    color: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid var(--tape);
+    outline-offset: 1px;
+    box-shadow: 0 0 0 1px var(--ink);
+}
+
+/* Numbers stand in columns and are drawn like on a technical drawing. */
+.num {
+    font-family: Bahnschrift, 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.soft {
+    color: var(--ink-soft);
+}
+
+.small {
+    font-size: 0.875rem;
+}
+
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.875rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--sheet);
+    cursor: pointer;
+    text-decoration: none;
+    color: var(--ink);
+}
+
+.button:hover:not(:disabled) {
+    border-color: var(--ink);
+}
+
+.button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.button.main {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--sheet);
+}
+
+.button.plain {
+    border-color: transparent;
+    background: none;
+}
+
+.button.icon {
+    width: 2.75rem;
+    padding: 0;
+}
+
+.button svg {
+    width: 1.375rem;
+    height: 1.375rem;
+    flex: none;
+}
+
+.input {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.625rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--field);
+}
+
+.notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-left: 4px solid var(--tape);
+    background: var(--warn-back);
+}
+
+.notice.wrong {
+    border-color: var(--wrong);
+    background: var(--wrong-back);
+}
+
+.notice > p {
+    flex: 1 1 16rem;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Shared by the plan, the wall view and the printed sheet. */
+.drawing {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.drawing text {
+    font-family: Bahnschrift, 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+    fill: var(--ink);
+}
+
+.drawing .line {
+    fill: none;
+    stroke: var(--ink);
+    vector-effect: non-scaling-stroke;
+}
+
+.drawing .assumed {
+    stroke-dasharray: 9 6;
+}
+
+.drawing .derived {
+    stroke-dasharray: 2 5;
+    stroke-linecap: round;
+}
+
+.drawing text.assumed {
+    fill: var(--assumed);
+}
+
+.drawing text.derived {
+    fill: var(--derived);
+}
+
+.drawing .wrong {
+    stroke: var(--wrong);
+}
+
+.drawing text.wrong {
+    fill: var(--wrong);
+    stroke: none;
+}
+
+/* Keeps text readable where it crosses a line. */
+.drawing text.halo {
+    paint-order: stroke;
+    stroke: var(--halo, var(--sheet));
+    stroke-linejoin: round;
+}
+
+@media print {
+    html,
+    body {
+        background: none;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .tape-fill {
+        transition: width 0.35s ease-out;
+    }
+}
