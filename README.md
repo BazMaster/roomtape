@@ -4,6 +4,8 @@ Check the measurements of a room while you are still in it.
 
 People who make fitted kitchens and furniture measure the room at the customer's home. One misread number is often noticed only when the furniture does not fit. RoomTape is a browser tool for that visit: type what the tape or laser shows, see the room, and be told when two numbers cannot both be true.
 
+**Try it: https://bazmaster.github.io/roomtape/**
+
 ![A plan of an invented kitchen. Wall F is red. The panel says: Wall F looks wrong. You typed 3,905 mm, the others give 3,805 mm.](docs/media/check.png)
 
 | 3D, near walls hidden | On a phone |
@@ -27,6 +29,8 @@ The kitchen in the pictures is invented.
 You need [Node](https://nodejs.org) 24.
 
 ```sh
+git clone https://github.com/BazMaster/roomtape.git
+cd roomtape
 npm ci
 npm run dev
 ```
