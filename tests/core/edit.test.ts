@@ -149,4 +149,14 @@ describe('example room', () => {
         expect(wrong.map((state) => [state.key, state.typed])).toEqual([['length:wall-f', 3905]]);
         expect(unmeasured).toHaveLength(2);
     });
+
+    it('would not be enough to name wall F without the measured corner', () => {
+        const room = structuredClone(example);
+        room.walls[5]!.corner.measured = false;
+        const [found] = analyse(room).findings;
+        if (found?.code !== 'contradiction') throw new Error('No contradiction');
+        expect(found.suspect).toBeNull();
+        expect(found.candidates.length).toBeGreaterThan(1);
+        expect(found.candidates[0]!.key).toBe('length:wall-f');
+    });
 });

@@ -18,17 +18,31 @@ export interface Outline {
     lengths: number[];
     /** Drawn inside angles in tenths of a degree, not rounded. */
     angles: number[];
+    /** How much the numbers disagree in total. 0 when all of them fit. */
+    tension: number;
     settled: boolean;
 }
 
+/**
+ * The size of an ordinary reading error, from the tolerance in the settings.
+ * Half a unit is added because typed numbers are rounded.
+ */
+export function readingError(room: Room): { mm: number; tenths: number } {
+    return { mm: room.tolerance.mm + 0.5, tenths: room.tolerance.tenths + 0.5 };
+}
+
 /*
- * Spring strengths. A corner off by 0.2° pulls as hard as a length off by 1 mm.
- * Assumed corners are 100 times weaker than measured numbers, and assumed
- * lengths are weaker still, so an unmeasured wall stretches before a corner bends.
+ * Spring strengths. A corner that is off by its tolerance pulls as hard as a length
+ * that is off by its own. Assumed corners are 100 times weaker than measured numbers,
+ * and assumed lengths are weaker still, so an unmeasured wall stretches before a corner bends.
  */
 const MEASURED_LENGTH = 1;
-const MEASURED_ANGLE = 1 / (0.2 * DEGREE);
-const ASSUMED_ANGLE = MEASURED_ANGLE / 100;
+
+function measuredAngle(room: Room): number {
+    const { mm, tenths } = readingError(room);
+    // The bounds keep the equations solvable with extreme settings, like 0° and 100 mm.
+    return Math.min(Math.max(mm / ((tenths / 10) * DEGREE), 100), 5000);
+}
 /** Divided by the length itself: a long guess is a looser guess. */
 const ASSUMED_LENGTH = 0.03;
 
@@ -36,6 +50,7 @@ const ASSUMED_LENGTH = 0.03;
 export function rulesOf(room: Room, without?: NumberKey): NamedRule[] {
     const rules: NamedRule[] = [];
     const count = room.walls.length;
+    const angleWeight = measuredAngle(room);
     room.walls.forEach((wall, i) => {
         const lengthKey: NumberKey = `length:${wall.id}`;
         const lengthMeasured = wall.length.measured && lengthKey !== without;
@@ -59,7 +74,7 @@ export function rulesOf(room: Room, without?: NumberKey): NamedRule[] {
                 kind: 'angle',
                 at: i,
                 target: (wall.corner.tenths / 10) * DEGREE,
-                weight: angleMeasured ? MEASURED_ANGLE : ASSUMED_ANGLE,
+                weight: angleMeasured ? angleWeight : angleWeight / 100,
             },
         });
     });
@@ -135,12 +150,13 @@ function firstGuess(room: Room): Point[] {
 
 export function drawOutline(room: Room, without?: NumberKey): Outline {
     const rules = rulesOf(room, without).map((named) => named.rule);
-    const { points, settled } = settle(rules, firstGuess(room));
+    const { points, tension, settled } = settle(rules, firstGuess(room));
     const n = points.length;
     return {
         corners: points,
         lengths: points.map((p, i) => distance(p, points[(i + 1) % n]!)),
         angles: points.map((p, i) => (insideAngle(points[(i + n - 1) % n]!, p, points[(i + 1) % n]!) / DEGREE) * 10),
+        tension,
         settled,
     };
 }

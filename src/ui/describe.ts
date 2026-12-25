@@ -103,17 +103,14 @@ export function findingText(room: Room, analysis: Analysis, finding: Finding): F
                     links: [{ label: numberName(room, finding.suspect), selection: selectionOf(finding.suspect) }],
                 };
             }
-            if (links.length > 0) {
+            if (finding.oneIsEnough) {
                 return { level: 'wrong', title: t('contradictionTitle'), text: t('contradictionText'), links };
             }
             return {
                 level: 'wrong',
                 title: t('contradictionTitle'),
                 text: t('contradictionManyText'),
-                links: finding.disagreeing.map((key) => ({
-                    label: `${numberName(room, key)}: ${differenceText(analysis.numbers.get(key)!)}`,
-                    selection: selectionOf(key),
-                })),
+                links,
             };
         }
         case 'closure-open':

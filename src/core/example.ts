@@ -66,7 +66,7 @@ export function exampleRoom(id: string, name: string): Room {
                     flat('door', 'door', 'right', [measured(710), measured(0), measured(860), measured(2060)]),
                 ],
             }),
-            wall('wall-f', 900, false, 3905, {
+            wall('wall-f', 899, true, 3905, {
                 objects: [
                     flat(
                         'pipes',

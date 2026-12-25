@@ -108,9 +108,10 @@ describe('contradictions', () => {
     it('respects the tolerance', () => {
         const room = rectangle(WALLS);
         room.diagonals.push({ id: 'x', from: 'a', to: 'c', mm: 5000 }, { id: 'y', from: 'b', to: 'd', mm: 5010 });
-        expect(find(room, 'contradiction')).toBeDefined();
-        room.tolerance = { mm: 15, tenths: 5 };
+        // Six readings that may each be off by 5 mm explain 10 mm together. Six that are off by 1 mm do not.
         expect(find(room, 'contradiction')).toBeUndefined();
+        room.tolerance = { mm: 1, tenths: 5 };
+        expect(find(room, 'contradiction')).toBeDefined();
     });
 
     it('reports a repeated reading that differs', () => {

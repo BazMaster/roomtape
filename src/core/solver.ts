@@ -158,6 +158,8 @@ const MIN_DAMPING = 1e-12;
 
 export interface Solution {
     points: Point[];
+    /** What is left in the springs: the sum of (weight · residual)². */
+    tension: number;
     settled: boolean;
 }
 
@@ -201,13 +203,15 @@ export function settle(rules: readonly Rule[], start: readonly Point[]): Solutio
             }
             damping *= 100;
         }
-        if (!improved) return { points, settled: true };
+        if (!improved) return { points, tension: current, settled: true };
         // At rest: the springs hardly relax any more, or the corners hardly move. With strong
         // damping a small step only means "careful", not "arrived".
-        if (gained <= 1e-9 * current) return { points, settled: true };
-        if (moved < 1e-3 && damping <= 10 * MIN_DAMPING) return { points, settled: true };
+        if (gained <= 1e-9 * current) return { points, tension: current, settled: true };
+        if (moved < 1e-3 && damping <= 10 * MIN_DAMPING) {
+            return { points, tension: current, settled: true };
+        }
     }
-    return { points, settled: false };
+    return { points, tension: current, settled: false };
 }
 
 /**
@@ -228,8 +232,11 @@ export class Support {
         this.lower = cholesky(matrix)!;
     }
 
-    /** How loosely the value is held: about 1 when decided by one reading, huge when free. */
-    private looseness(rule: Rule): number {
+    /**
+     * How loosely the value is held: about 1 when decided by one reading, huge when free.
+     * Its square root says how reading errors grow: errors of 1 mm become errors of about this size.
+     */
+    looseness(rule: Rule): number {
         const right = new Float64Array(unknownCount(this.points.length));
         for (const { unknown, slope } of slopes(rule, this.points)) right[unknown]! += slope;
         return solveLower(this.lower, right).reduce((sum, value) => sum + value * value, 0);

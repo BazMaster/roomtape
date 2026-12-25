@@ -76,3 +76,13 @@ export function measure(corners: readonly Point[], options: { angles: boolean; d
 }
 
 export const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);
+
+/** Ordinary reading errors: normally distributed, `mm` and `tenths` are standard deviations. */
+export function addNoise(room: Room, random: () => number, mm: number, tenths: number): void {
+    const normal = (): number => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+    for (const wall of room.walls) {
+        wall.length.mm += Math.round(mm * normal());
+        if (wall.corner.measured) wall.corner.tenths += Math.round(tenths * normal());
+    }
+    for (const diagonal of room.diagonals) diagonal.mm += Math.round(mm * normal());
+}

@@ -1,7 +1,7 @@
 import { crossingWalls, DEGREE, distance } from './geometry';
 import { LIMITS, type ObjectKind, type Room } from './model';
 import { checkObjects, type ObjectProblem } from './objects';
-import { drawOutline, rulesOf, walk, type NamedRule, type NumberKey, type Outline } from './outline';
+import { drawOutline, readingError, rulesOf, walk, type NamedRule, type NumberKey, type Outline } from './outline';
 import { residual, Support, valueOf } from './solver';
 
 /**
@@ -34,10 +34,12 @@ export type Closure =
 export type Finding =
     | {
           code: 'contradiction';
-          /** Named only when removing exactly one number makes all the others agree. */
+          /** Named only when leaving out this number, and no other, makes the rest agree. */
           suspect: NumberKey | null;
-          /** Every number that alone could be the mistake, with the value the others give for it. */
+          /** The numbers that could be the mistake, most likely first, with the value the others give. Never empty. */
           candidates: { key: NumberKey; expected: number }[];
+          /** False when no single number explains everything: several mistakes, or rough readings. */
+          oneIsEnough: boolean;
           disagreeing: NumberKey[];
       }
     | { code: 'closure-open'; closure: Extract<Closure, { state: 'open' }> }
@@ -67,14 +69,26 @@ export interface Analysis {
     progress: { known: number; total: number };
 }
 
-/** Below this the other numbers hardly notice a mistake, so we do not judge by them. */
+/** Below this the other numbers know the value too roughly to show a difference to them. */
 const MIN_CHECK = 0.1;
+/** Below this nothing checks the number at all, and dividing by the check would only blow up rounding. */
+const NO_CHECK = 0.02;
+
+/**
+ * How many tolerances a number may stand out before we speak of a contradiction.
+ * A room has many numbers, and one of them is always the most unlucky, so the limit
+ * for "somebody made a mistake" must be higher than the tolerance of one reading.
+ */
+const LIMIT = 1.2;
+/** By how many tolerances one explanation must be better than the next before we believe only it. */
+const CLEAR_LEAD = 1;
 
 interface Judgement {
     named: NamedRule;
-    /** Typed minus what the other measured numbers say; null when they say nothing. */
+    /** Typed minus what the other measured numbers say; null when they say too little. */
     difference: number | null;
-    tolerance: number;
+    /** True when ordinary reading errors do not explain the difference. */
+    disagrees: boolean;
 }
 
 function toUnits(named: NamedRule, value: number): number {
@@ -88,21 +102,21 @@ function judge(room: Room, outline: Outline, without?: NumberKey): Judgement[] {
         measured.map((named) => named.rule),
         outline.corners,
     );
+    const error = readingError(room);
     return measured.map((named) => {
         const left = toUnits(named, residual(named.rule, outline.corners));
-        const tolerance = named.rule.kind === 'angle' ? room.tolerance.tenths : room.tolerance.mm;
+        const tolerance = named.rule.kind === 'angle' ? error.tenths : error.mm;
         const check = support.checkOf(named.rule);
-        // The best fit spreads one mistake over several numbers. Dividing by the
-        // check brings back the full distance to what the other numbers say.
-        if (check >= MIN_CHECK) return { named, difference: left / check, tolerance };
-        // Nothing checks it, but it still could not be drawn, like a diagonal longer than both walls.
-        return { named, difference: Math.abs(left) > tolerance ? left : null, tolerance };
+        // The best fit spreads one mistake over several numbers. Dividing by the check brings
+        // back the full distance to what the other numbers say. But that distance contains the
+        // reading errors of all of them, and the weaker the check, the more they grow. Dividing
+        // by the square root instead gives a value whose ordinary size is the same everywhere.
+        const standsOut = check >= NO_CHECK ? left / Math.sqrt(check) : left;
+        const disagrees = Math.abs(standsOut) > LIMIT * tolerance;
+        // Nothing checks a diagonal that is longer than both walls together, but it cannot be drawn either.
+        const difference = check >= MIN_CHECK ? left / check : disagrees ? left : null;
+        return { named, difference, disagrees };
     });
-}
-
-function disagrees({ difference, tolerance }: Judgement): boolean {
-    // Half a millimetre of rounding is not a disagreement.
-    return difference !== null && Math.abs(difference) > tolerance + 0.5;
 }
 
 /** A second reading that agrees with the first one clears the wall of suspicion. */
@@ -114,22 +128,30 @@ function readTwice(room: Room, key: NumberKey): boolean {
 type Contradiction = Extract<Finding, { code: 'contradiction' }>;
 
 function explainContradiction(room: Room, judgements: Judgement[]): Contradiction | null {
-    const disagreeing = judgements.filter(disagrees).map(({ named }) => named.key);
+    const disagreeing = judgements.filter((judgement) => judgement.disagrees).map(({ named }) => named.key);
     if (disagreeing.length === 0) return null;
-    // Leave out one number at a time. If all the others then agree, that number may be the mistake.
-    // With one mistake in the room the wrong number is always in this list, so a list of one is proof.
-    const candidates = judgements
-        .map(({ named }) => named)
-        .filter(({ key }) => !readTwice(room, key))
-        .flatMap((named) => {
-            const rest = drawOutline(room, named.key);
-            if (!rest.settled || judge(room, rest, named.key).some(disagrees)) return [];
-            return { key: named.key, expected: toUnits(named, valueOf(named.rule, rest.corners)) };
-        });
+    // Leave out one number at a time and see how much disagreement is left. Leaving out the
+    // mistake helps most, and reading errors blur this only a little.
+    const trials = judgements
+        .map(({ named }) => ({ named, rest: drawOutline(room, named.key) }))
+        .sort((a, b) => a.rest.tension - b.rest.tension);
+    const best = trials[0]!;
+    const blur = (CLEAR_LEAD * readingError(room).mm) ** 2;
+    const similar = trials.filter(({ rest }) => rest.tension <= best.rest.tension + blur);
+    const unclear = similar.filter(({ named }) => !readTwice(room, named.key));
+    // If every candidate was read twice, one of them is still wrong: show them all.
+    const chosen = unclear.length > 0 ? unclear : similar;
+    const restAgrees = chosen.some(
+        ({ named, rest }) => rest.settled && !judge(room, rest, named.key).some((judgement) => judgement.disagrees),
+    );
     return {
         code: 'contradiction',
-        suspect: candidates.length === 1 ? candidates[0]!.key : null,
-        candidates,
+        suspect: unclear.length === 1 && restAgrees ? unclear[0]!.named.key : null,
+        candidates: chosen.map(({ named, rest }) => ({
+            key: named.key,
+            expected: toUnits(named, valueOf(named.rule, rest.corners)),
+        })),
+        oneIsEnough: restAgrees,
         disagreeing,
     };
 }
@@ -145,7 +167,10 @@ function checkClosure(room: Room, support: Support): Closure {
     const path = walk(room);
     const end = path.at(-1)!;
     const gap = distance(path[0]!, end);
-    if (gap <= room.tolerance.mm) return { state: 'closes', gap };
+    // The gap collects the errors of all walls. Errors of both signs partly cancel out, so
+    // it grows with the square root, and about half of the walls run in each direction.
+    const allowed = LIMIT * readingError(room).mm * Math.sqrt(room.walls.length / 2);
+    if (gap <= allowed) return { state: 'closes', gap };
 
     const along = room.walls
         .filter((_, i) => {
@@ -221,7 +246,7 @@ export function analyse(room: Room): Analysis {
             drawn: toUnits(named, valueOf(named.rule, outline.corners)),
             expected: difference === null ? null : typed - difference,
             difference,
-            withinTolerance: !isSuspect && (!judgement || !disagrees(judgement)),
+            withinTolerance: !isSuspect && !judgement?.disagrees,
         });
     }
 
@@ -237,7 +262,11 @@ export function analyse(room: Room): Analysis {
     }
     const bent = room.walls.filter((wall) => {
         const state = numbers.get(`angle:${wall.id}`)!;
-        return state.status === 'derived' && Math.abs(state.drawn - state.typed) > room.tolerance.tenths;
+        if (state.status !== 'derived') return false;
+        // Between short walls a few millimetres already turn the corner. That proves nothing.
+        const { rule } = rulesOf(room).find(({ key }) => key === state.key)!;
+        const blur = ((LIMIT * readingError(room).mm * Math.sqrt(support.looseness(rule))) / DEGREE) * 10;
+        return Math.abs(state.drawn - state.typed) > Math.max(room.tolerance.tenths, blur);
     });
     if (bent.length > 0 && !contradiction) {
         findings.push({ code: 'corners-not-as-assumed', corners: bent.map((wall) => wall.id) });

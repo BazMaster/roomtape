@@ -28,6 +28,10 @@ const closureText = computed(() => {
         case 'closes':
             return t('closureCloses', { gap: mm(Math.ceil(closure.gap)) });
         case 'open':
+            // Every corner was measured and nothing contradicts: the gap is only the sum of reading errors.
+            if (closure.corners === 'measured' && !contradiction.value) {
+                return t('closureCloses', { gap: mm(Math.ceil(closure.gap)) });
+            }
             // Diagonals explain a gap only while they agree with the walls themselves.
             return t(closure.corners === 'derived' && !contradiction.value ? 'closureDerived' : 'closureOpen', {
                 gap: mm(closure.gap),
