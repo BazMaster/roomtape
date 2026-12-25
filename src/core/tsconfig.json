@@ -1,0 +1,10 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "composite": true,
+        "outDir": "../../node_modules/.cache/ts-core",
+        "lib": ["ES2023"],
+        "types": []
+    },
+    "include": ["./**/*.ts"]
+}

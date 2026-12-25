@@ -1,0 +1,12 @@
+{
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "composite": true,
+        "emitDeclarationOnly": true,
+        "outDir": "./node_modules/.cache/ts-tools",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "types": ["node", "vite/client"]
+    },
+    "include": ["*.config.ts", "tools/**/*.ts", "tests/**/*.ts", "e2e/**/*.ts"],
+    "references": [{ "path": "./src/core" }, { "path": "./tsconfig.app.json" }]
+}
