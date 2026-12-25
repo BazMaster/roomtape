@@ -1,0 +1,21 @@
+name: Something is wrong
+description: A wrong result, a warning that makes no sense, or something that does not work
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The room
+      description: If a drawing or a warning is wrong, paste the JSON file of the room (Files, RoomTape file). Remove names of real people and addresses first.
+      render: json
+  - type: input
+    attributes:
+      label: Browser and device
+      placeholder: Firefox 150 on Android 16
+    validations:
+      required: true

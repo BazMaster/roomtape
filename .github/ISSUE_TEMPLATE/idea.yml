@@ -1,0 +1,13 @@
+name: Idea
+description: Something that would help when measuring a room
+labels: [idea]
+body:
+  - type: textarea
+    attributes:
+      label: The situation
+      description: What are you measuring, and what is difficult now?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would help
