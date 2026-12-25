@@ -1,20 +1,31 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { Selection } from '../app/editor';
 import { formatAngle, formatMm, t } from '../app/i18n';
 import { shownValue, type Analysis, type NumberStatus } from '../core/analysis';
+import { applyCorners, dragWalls } from '../core/drag';
 import type { Point } from '../core/geometry';
 import { wallLetter, type Room, type WallObject } from '../core/model';
+import { placeOf, type NumberPlace } from '../core/numbers';
 import type { NumberKey } from '../core/outline';
 import { isOpening, placeObject } from '../core/objects';
 import { diagonalName, numberName, objectName, statusName, withUnit } from './describe';
+import { useDrag } from './useDrag';
 import { useSize } from './useSize';
 
 const props = withDefaults(
     defineProps<{ room: Room; analysis: Analysis; selection?: Selection | null; still?: boolean }>(),
     { selection: null, still: false },
 );
-const emit = defineEmits<{ select: [selection: Selection | null] }>();
+const emit = defineEmits<{
+    select: [selection: Selection | null];
+    /** A number was touched. */
+    edit: [place: NumberPlace];
+    /** Walls were dragged. */
+    reshape: [room: Room];
+    /** This number holds what the person tried to drag. */
+    locked: [place: NumberPlace];
+}>();
 
 const svg = ref<SVGSVGElement | null>(null);
 /** On the printed sheet there is no screen to measure, so the size is fixed there. */
@@ -25,6 +36,10 @@ const compact = computed(() => Math.min(size.value.width, size.value.height * 1.
 /** Free space around the room for the dimensions, in pixels. */
 const margin = computed(() => (compact.value ? 40 : 58));
 
+/** The corners under the finger while a wall is being dragged. */
+const dragged = shallowRef<Point[] | null>(null);
+
+/** Always of the room as it was: the drawing must not change its scale under the finger. */
 const bounds = computed(() => {
     const xs = props.analysis.outline.corners.map((p) => p.x);
     const ys = props.analysis.outline.corners.map((p) => p.y);
@@ -52,7 +67,40 @@ function toScreen(p: Point): Point {
     };
 }
 
-const corners = computed(() => props.analysis.outline.corners.map(toScreen));
+const corners = computed(() => (dragged.value ?? props.analysis.outline.corners).map(toScreen));
+
+const startDrag = useDrag();
+
+/** One wall moves in parallel, a corner moves the two walls that meet there. */
+function onDown(event: PointerEvent, moving: number[]): void {
+    if (props.still) return;
+    let lock: NumberKey | null = null;
+    startDrag(event, {
+        move(dx, dy) {
+            const move = { x: dx / scale.value, y: -dy / scale.value };
+            const result = dragWalls(props.room, props.analysis, moving, move);
+            lock = result.lock;
+            // Where the walls cannot go they wait at the last good place.
+            if (result.corners) dragged.value = result.corners;
+        },
+        end() {
+            const corners = dragged.value;
+            dragged.value = null;
+            if (corners) emit('reshape', applyCorners(props.room, props.analysis, corners));
+            else if (lock) emit('locked', placeOf(props.room, lock));
+        },
+        cancel: () => (dragged.value = null),
+    });
+}
+
+const around = (i: number): number[] => [(i + props.room.walls.length - 1) % props.room.walls.length, i];
+
+/**
+ * The number that was really touched. Phones move a click to the nearest thing that can be
+ * clicked, so a touch on a wall would often end on its number. The first contact is exact.
+ */
+let touched: NumberKey | null = null;
+const touch = (key: NumberKey | null): void => void (touched = key);
 const path = (points: Point[]): string => points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
 const suspect = computed(() => {
@@ -73,6 +121,8 @@ interface DrawnWall {
     from: Point;
     to: Point;
     label: Point;
+    /** Middle of the place to touch: it reaches outwards, so that it does not cover the wall. */
+    touch: Point;
     turn: number;
     value: string;
     status: NumberStatus;
@@ -95,7 +145,8 @@ const walls = computed<DrawnWall[]>(() =>
         const key: NumberKey = `length:${wall.id}`;
         const state = props.analysis.numbers.get(key)!;
         const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
-        const length = props.analysis.outline.lengths[i]!;
+        const length = dragged.value ? pixels / scale.value : props.analysis.outline.lengths[i]!;
+        const shown = dragged.value && state.status !== 'measured' ? Math.round(length) : shownValue(state);
         // Outside a corner that points into the room two labels would meet, so both move away from it.
         const { angles } = props.analysis.outline;
         const away = Math.min(16, pixels * 0.2);
@@ -106,8 +157,9 @@ const walls = computed<DrawnWall[]>(() =>
             from,
             to,
             label: at(pixels / 2 + shift, compact.value ? 19 : 24),
+            touch: at(pixels / 2 + shift, compact.value ? 24 : 29),
             turn: angle > 90.5 ? angle - 180 : angle < -89.5 ? angle + 180 : angle,
-            value: `${state.status === 'assumed' ? '~' : ''}${formatMm(shownValue(state))}`,
+            value: `${state.status === 'assumed' ? '~' : ''}${formatMm(shown)}`,
             status: state.status,
             wrong: suspect.value === key || !state.withinTolerance,
             title: `${numberName(props.room, key)}, ${withUnit(key, shownValue(state))}, ${statusName(state.status)}`,
@@ -187,7 +239,8 @@ function selectable(label: string, selection: Selection, selected: boolean) {
         'aria-pressed': selected,
         onClick: (event: Event) => {
             event.stopPropagation();
-            emit('select', selection);
+            if (touched) emit('edit', placeOf(props.room, touched));
+            else emit('select', selection);
         },
         onKeydown: (event: KeyboardEvent) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -210,6 +263,7 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
         :viewBox="`0 0 ${size.width} ${size.height}`"
         :role="still ? 'img' : 'group'"
         :aria-label="t('planLabel')"
+        @pointerdown.capture="touch(null)"
         @click="emit('select', null)"
     >
         <polygon class="floor" :points="path(corners)" />
@@ -240,17 +294,19 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
                 font-size="12"
                 text-anchor="middle"
                 dominant-baseline="central"
+                @pointerdown="touch(`diagonal:${diagonal.id}`)"
             >
                 {{ diagonal.value }}
             </text>
         </g>
 
         <g
-            v-for="wall in walls"
+            v-for="(wall, i) in walls"
             :key="wall.id"
             class="pick"
             :class="{ selected: isWall(wall.id) }"
             v-bind="selectable(wall.title, { what: 'wall', wall: wall.id }, isWall(wall.id))"
+            @pointerdown="onDown($event, [i])"
         >
             <line class="touch" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
             <line class="glow" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
@@ -262,7 +318,17 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
                 :x2="wall.to.x"
                 :y2="wall.to.y"
             />
+            <rect
+                class="number-touch"
+                :transform="`translate(${wall.touch.x} ${wall.touch.y}) rotate(${wall.turn})`"
+                x="-42"
+                y="-16"
+                width="84"
+                height="32"
+                @pointerdown="touch(`length:${wall.id}`)"
+            />
             <text
+                class="through"
                 :class="[wall.status, { wrong: wall.wrong }]"
                 :transform="`translate(${wall.label.x} ${wall.label.y}) rotate(${wall.turn})`"
                 :font-size="compact ? 13 : 15"
@@ -294,11 +360,12 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
         </g>
 
         <g
-            v-for="corner in cornerMarks"
+            v-for="(corner, i) in cornerMarks"
             :key="`corner-${corner.id}`"
             class="pick corner"
             :class="{ selected: isCorner(corner.id), wrong: corner.wrong }"
             v-bind="selectable(corner.title, { what: 'corner', wall: corner.id }, isCorner(corner.id))"
+            @pointerdown="onDown($event, around(i))"
         >
             <circle class="touch" :cx="corner.at.x" :cy="corner.at.y" r="16" />
             <circle class="dot" :cx="corner.at.x" :cy="corner.at.y" r="10" />
@@ -321,6 +388,7 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
                 font-size="12"
                 text-anchor="middle"
                 dominant-baseline="central"
+                @pointerdown="touch(`angle:${corner.id}`)"
             >
                 {{ corner.value }}
             </text>
@@ -336,6 +404,14 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
 .pick {
     cursor: pointer;
     outline: none;
+}
+
+.number-touch {
+    fill: transparent;
+}
+
+.through {
+    pointer-events: none;
 }
 
 .touch {

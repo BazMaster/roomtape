@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Made for phones.
+
+- Drag a wall or a corner to shape the room. Drag a window or its edges in the front view. Measured numbers do not move: the app says which one holds the wall.
+- Touch a number on a drawing to change only this number.
+- On a phone the drawing fills the screen. One line below it says what to measure next and leads through the room.
+- The length is also shown in centimetres while you type.
+- New room comes before the example on the first page.
+
 ## 0.1.0 - not published yet
 
 First version.

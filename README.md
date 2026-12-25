@@ -8,9 +8,9 @@ People who make fitted kitchens and furniture measure the room at the customer's
 
 ![A plan of an invented kitchen. Wall F is red. The panel says: Wall F looks wrong. You typed 3,905 mm, the others give 3,805 mm.](docs/media/check.png)
 
-| 3D, near walls hidden | On a phone |
-|---|---|
-| ![The same kitchen in 3D](docs/media/space.png) | <img src="docs/media/phone-check.png" alt="The check panel on a phone" width="260"> |
+| 3D, near walls hidden | On a phone: a window with edges to drag | On a phone: the check |
+|---|---|---|
+| ![The same kitchen in 3D](docs/media/space.png) | <img src="docs/media/phone-window.png" alt="The front view of a wall on a phone. The selected window has a handle on every edge." width="260"> | <img src="docs/media/phone-check.png" alt="The check panel on a phone" width="260"> |
 
 The kitchen in the pictures is invented.
 
@@ -20,6 +20,7 @@ The kitchen in the pictures is invented.
 - **Checks.** Add diagonals, corner angles or second readings of a wall. RoomTape compares them with the drawing, in millimetres, with a tolerance you set.
 - **Points at the wrong number when one stands out clearly.** If several could be wrong, it lists them and asks for one more reading. A typed number is never changed.
 - **Things on walls.** Doors, windows, sockets, water, gas, vents and boxed pipes, measured from the left or right corner, with warnings when they overlap or do not fit.
+- **Made for a phone.** The app asks for one number at a time and says what to measure next. Walls, corners and the edges of windows can be dragged while they are guesses; a finger never changes a measured number.
 - **Three views.** Plan, every wall from the front, and 3D.
 - **Files.** JSON to open again, DXF for CAD, OBJ for 3D programs, and a survey sheet to print with a list of what is still not measured.
 - **Works offline.** No server, no account, no tracking. English, Romanian and Russian.

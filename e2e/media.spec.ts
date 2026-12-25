@@ -76,6 +76,15 @@ test.describe('phone', () => {
         await page.screenshot({ path: `${OUT}/phone-check.png` });
     });
 
+    test('a window with edges to drag', async ({ page }) => {
+        await page.goto('./');
+        await page.getByRole('button', { name: 'Rectangle' }).click();
+        await page.getByRole('tab', { name: 'Wall', exact: true }).click();
+        await page.getByRole('button', { name: 'Add', exact: true }).click();
+        await page.getByRole('button', { name: 'Window', exact: true }).click();
+        await page.screenshot({ path: `${OUT}/phone-window.png` });
+    });
+
     test('Russian', async ({ browser }) => {
         const page = await browser.newPage({ locale: 'ru-RU', viewport: { width: 360, height: 740 } });
         await openExample(page);

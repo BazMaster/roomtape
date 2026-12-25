@@ -48,6 +48,11 @@ export function formatMm(value: number): string {
     return whole.value.format(Math.round(value) + 0);
 }
 
+/** 4256 mm are 425.6 cm. */
+export function formatCentimetres(mm: number): string {
+    return oneDigit.value.format(mm / 10);
+}
+
 /** Takes tenths of a degree. */
 export function formatAngle(tenths: number): string {
     return oneDigit.value.format(Math.round(tenths) / 10 + 0);

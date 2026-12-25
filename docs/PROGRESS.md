@@ -19,7 +19,8 @@ Checked that the tests notice broken rules: naming a suspect when there are seve
 - DXF and OBJ not opened in real CAD and 3D programs
 - The Romanian and Russian texts were not checked by a second reader
 - A large contradiction in a room with 16 walls and 30 diagonals takes about a second to analyse on a desktop computer, and longer on a phone
-- Corners cannot be dragged on the plan; only things on walls can
+- Dragging was tested with a mouse in three browser engines and with simulated touches in Chromium, not with a real finger. On iPhones the keyboard may need a second touch.
+- A thing smaller than 24 pixels has no handles; its numbers can be touched
 
 ## Next step
 

@@ -7,6 +7,7 @@ const props = defineProps<{
     name: string;
 }>();
 const current = defineModel<T>({ required: true });
+const emit = defineEmits<{ pick: [] }>();
 
 function onKey(event: KeyboardEvent): void {
     const index = props.tabs.findIndex((tab) => tab.id === current.value);
@@ -20,6 +21,7 @@ function onKey(event: KeyboardEvent): void {
     if (next === undefined) return;
     event.preventDefault();
     current.value = props.tabs[next]!.id;
+    emit('pick');
     document.getElementById(`${props.name}-${current.value}`)?.focus();
 }
 </script>
@@ -35,7 +37,7 @@ function onKey(event: KeyboardEvent): void {
             :aria-selected="tab.id === current"
             :aria-controls="`${name}-panel`"
             :tabindex="tab.id === current ? 0 : -1"
-            @click="current = tab.id"
+            @click="((current = tab.id), emit('pick'))"
         >
             {{ tab.label }}<span v-if="tab.badge" class="badge num">{{ tab.badge }}</span>
         </button>

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useId } from 'vue';
 import type { NumberStatus } from '../core/analysis';
 import { formatAngle, formatMm, t } from '../app/i18n';
 import { statusName } from './describe';
-import { parseAngle, parseMm } from './parseNumber';
+import { readTyped, type Unit } from './parseNumber';
 
 /**
  * One number with its status. Typing a number means "I measured it". The status
@@ -14,7 +14,7 @@ const props = withDefaults(
         label: string;
         /** Millimetres, or tenths of a degree. Null is an empty field that waits for a new number. */
         value: number | null;
-        unit?: 'mm' | 'deg';
+        unit?: Unit;
         /** Without a status there is no status button: control numbers are always measured. */
         status?: NumberStatus | undefined;
         min: number;
@@ -42,18 +42,14 @@ const unitName = computed(() => (props.unit === 'mm' ? t('mm') : '°'));
 /** Returns false when the typed text is not a valid number. It stays in the field to be corrected. */
 function commit(): boolean {
     if (draft.value === null) return true;
-    const value = props.unit === 'mm' ? parseMm(draft.value) : parseAngle(draft.value);
-    if (value === null) {
-        error.value = props.unit === 'mm' ? t('errorWhole') : t('errorAngle');
-        return false;
-    }
-    if (value < props.min || value > props.max) {
-        error.value = t('errorRange', { min: format.value(props.min), max: format.value(props.max) });
+    const typed = readTyped(draft.value, props.unit, props.min, props.max);
+    if ('error' in typed) {
+        error.value = typed.error;
         return false;
     }
     draft.value = null;
     error.value = '';
-    emit('change', value, true);
+    emit('change', typed.value, true);
     return true;
 }
 

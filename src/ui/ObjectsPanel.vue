@@ -11,6 +11,7 @@ import { findingText, kindName, objectName, wallName } from './describe';
 import MeasureField from './MeasureField.vue';
 
 const props = defineProps<{ editor: Editor }>();
+const emit = defineEmits<{ added: [] }>();
 const { room, analysis, selection, currentWall, select, change } = props.editor;
 
 const drawnLength = computed(() => analysis.value.outline.lengths[room.value.walls.indexOf(currentWall.value)]!);
@@ -39,7 +40,9 @@ function add(kind: ObjectKind): void {
     const wall = currentWall.value.id;
     let id = '';
     const added = change((old) => addObject(old, wall, kind, drawnLength.value, () => (id = newId())));
-    if (added) select({ what: 'object', wall, object: id });
+    if (!added) return;
+    select({ what: 'object', wall, object: id });
+    emit('added');
 }
 
 function setField(object: WallObject, field: ObjectField, mm: number, measured: boolean): void {
