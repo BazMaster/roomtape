@@ -1,3 +1,4 @@
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { describe, expect, it } from 'vitest';
 import { analyse } from '../../src/core/analysis';
 import { toDxf } from '../../src/core/dxf';
@@ -71,6 +72,13 @@ describe('DXF of a survey with a mistake', () => {
 });
 
 describe('OBJ', () => {
+    it('is understood by the OBJ loader of Three.js', () => {
+        const { outline } = analyse(example);
+        const text = toObj(buildParts(example, outline));
+        const loaded = new OBJLoader().parse(text);
+        expect(loaded.children.map((child) => child.name)).toEqual(readObj(text).objects.map((o) => o.name));
+    });
+
     it('has the floor, every wall and every object', () => {
         const names = readObj(toObj(buildParts(example, analyse(example).outline))).objects.map((o) => o.name);
         expect(names).toEqual([
