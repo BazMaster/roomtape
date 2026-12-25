@@ -163,4 +163,27 @@ describe('random rooms', () => {
         }
         expect(named / rooms).toBeGreaterThan(0.9);
     });
+
+    it('stays careful when there are only a few controls', () => {
+        let undecided = 0;
+        for (const seed of SEEDS) {
+            const random = randomFrom(seed);
+            const room = measure(randomCorners(random), { angles: false, diagonals: 'all' });
+            // Enough to fix the shape and to check it once: a mistake is seen, but often not who made it.
+            const enough = room.walls.length - 2;
+            while (room.diagonals.length > enough) {
+                room.diagonals.splice(Math.floor(random() * room.diagonals.length), 1);
+            }
+            const wrong = room.walls[Math.floor(random() * room.walls.length)]!;
+            wrong.length.mm += 150;
+            const found = find(room, 'contradiction');
+            if (!found) continue;
+            expect([null, `length:${wrong.id}`], `seed ${seed}`).toContain(found.suspect);
+            if (!found.suspect) {
+                undecided += 1;
+                expect(found.candidates.map(({ key }) => key), `seed ${seed}`).toContain(`length:${wrong.id}`);
+            }
+        }
+        expect(undecided).toBeGreaterThan(10);
+    });
 });

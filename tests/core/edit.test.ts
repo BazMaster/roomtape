@@ -137,8 +137,16 @@ describe('objects on walls', () => {
 
 describe('example room', () => {
     it('contains one mistake that the controls can pin down', () => {
-        const { findings, unmeasured } = analyse(example);
+        const { findings, unmeasured, numbers, outline } = analyse(example);
         expect(findings).toMatchObject([{ code: 'contradiction', suspect: 'length:wall-f' }]);
+        const [found] = findings;
+        if (found?.code !== 'contradiction') throw new Error('No contradiction');
+        expect(Math.abs(found.candidates[0]!.expected - 3805)).toBeLessThan(5);
+
+        // The wrong number does not bend the drawing, is still there, and nobody else is blamed.
+        expect(Math.abs(outline.lengths[5]! - 3805)).toBeLessThan(5);
+        const wrong = [...numbers.values()].filter((state) => !state.withinTolerance);
+        expect(wrong.map((state) => [state.key, state.typed])).toEqual([['length:wall-f', 3905]]);
         expect(unmeasured).toHaveLength(2);
     });
 });

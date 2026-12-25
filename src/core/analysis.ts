@@ -36,7 +36,8 @@ export type Finding =
           code: 'contradiction';
           /** Named only when removing exactly one number makes all the others agree. */
           suspect: NumberKey | null;
-          candidates: NumberKey[];
+          /** Every number that alone could be the mistake, with the value the others give for it. */
+          candidates: { key: NumberKey; expected: number }[];
           disagreeing: NumberKey[];
       }
     | { code: 'closure-open'; closure: Extract<Closure, { state: 'open' }> }
@@ -56,6 +57,7 @@ export type Unmeasured =
     | { what: 'object'; wall: string; object: string; kind: ObjectKind; fields: ObjectField[] };
 
 export interface Analysis {
+    /** Drawn without the suspect, if there is one: a number that is known to be wrong must not bend the room. */
     outline: Outline;
     numbers: Map<NumberKey, NumberState>;
     closure: Closure;
@@ -109,21 +111,24 @@ function readTwice(room: Room, key: NumberKey): boolean {
     return wall?.repeats.some((repeat) => Math.abs(repeat.mm - wall.length.mm) <= room.tolerance.mm) ?? false;
 }
 
-function explainContradiction(room: Room, judgements: Judgement[]): Finding | null {
+type Contradiction = Extract<Finding, { code: 'contradiction' }>;
+
+function explainContradiction(room: Room, judgements: Judgement[]): Contradiction | null {
     const disagreeing = judgements.filter(disagrees).map(({ named }) => named.key);
     if (disagreeing.length === 0) return null;
     // Leave out one number at a time. If all the others then agree, that number may be the mistake.
     // With one mistake in the room the wrong number is always in this list, so a list of one is proof.
     const candidates = judgements
-        .map(({ named }) => named.key)
-        .filter((key) => !readTwice(room, key))
-        .filter((key) => {
-            const rest = drawOutline(room, key);
-            return rest.settled && !judge(room, rest, key).some(disagrees);
+        .map(({ named }) => named)
+        .filter(({ key }) => !readTwice(room, key))
+        .flatMap((named) => {
+            const rest = drawOutline(room, named.key);
+            if (!rest.settled || judge(room, rest, named.key).some(disagrees)) return [];
+            return { key: named.key, expected: toUnits(named, valueOf(named.rule, rest.corners)) };
         });
     return {
         code: 'contradiction',
-        suspect: candidates.length === 1 ? candidates[0]! : null,
+        suspect: candidates.length === 1 ? candidates[0]!.key : null,
         candidates,
         disagreeing,
     };
@@ -187,21 +192,28 @@ function countProgress(room: Room, unmeasured: Unmeasured[]): Analysis['progress
 }
 
 export function analyse(room: Room): Analysis {
-    const outline = drawOutline(room);
-    const rules = rulesOf(room);
+    let outline = drawOutline(room);
+    let judgements = judge(room, outline);
+    const contradiction = explainContradiction(room, judgements);
+    const suspect = contradiction?.suspect ? contradiction.candidates[0]! : null;
+    if (suspect) {
+        outline = drawOutline(room, suspect.key);
+        judgements = judge(room, outline, suspect.key);
+    }
     const support = new Support(
-        rules.filter((named) => named.measured).map((named) => named.rule),
+        rulesOf(room, suspect?.key)
+            .filter((named) => named.measured)
+            .map((named) => named.rule),
         outline.corners,
     );
-    const judgements = judge(room, outline);
-    const contradiction = explainContradiction(room, judgements);
     const byKey = new Map(judgements.map((judgement) => [judgement.named.key, judgement]));
 
     const numbers = new Map<NumberKey, NumberState>();
-    for (const named of rules) {
+    for (const named of rulesOf(room)) {
         const typed = toUnits(named, named.rule.target);
         const judgement = byKey.get(named.key);
-        const difference = judgement?.difference ?? null;
+        const isSuspect = named.key === suspect?.key;
+        const difference = isSuspect ? typed - suspect!.expected : (judgement?.difference ?? null);
         numbers.set(named.key, {
             key: named.key,
             status: named.measured ? 'measured' : support.decides(named.rule) ? 'derived' : 'assumed',
@@ -209,7 +221,7 @@ export function analyse(room: Room): Analysis {
             drawn: toUnits(named, valueOf(named.rule, outline.corners)),
             expected: difference === null ? null : typed - difference,
             difference,
-            withinTolerance: !judgement || !disagrees(judgement),
+            withinTolerance: !isSuspect && (!judgement || !disagrees(judgement)),
         });
     }
 

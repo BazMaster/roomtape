@@ -9,7 +9,8 @@ import { isOpening, placeObject } from './objects';
  * One drawing unit is one millimetre. R12 has no field for units, so a comment says so.
  *
  * A length that nobody measured is written with "~" and on its own layer: the
- * drawing must not look more certain than the survey was.
+ * drawing must not look more certain than the survey was. A length that disagrees
+ * with the others is written with "?" and with the length that was drawn instead.
  */
 
 const LAYERS = [
@@ -19,6 +20,7 @@ const LAYERS = [
     { name: 'CONTROL', colour: 3 },
     { name: 'DIM_MEASURED', colour: 7 },
     { name: 'DIM_ASSUMED', colour: 30 },
+    { name: 'DIM_CONFLICT', colour: 1 },
 ] as const;
 
 type LayerName = (typeof LAYERS)[number]['name'];
@@ -128,8 +130,11 @@ export function toDxf(room: Room, analysis: Analysis): string {
 
         const state = analysis.numbers.get(`length:${wall.id}`)!;
         const known = state.status !== 'assumed';
-        const label = `${wallLetter(i)} ${known ? '' : '~'}${shownValue(state)}`;
-        pairs.push(...text(known ? 'DIM_MEASURED' : 'DIM_ASSUMED', at(length / 2, 200), label, readableAngle(a, b)));
+        const label = state.withinTolerance
+            ? `${wallLetter(i)} ${known ? '' : '~'}${shownValue(state)}`
+            : `${wallLetter(i)} ?${state.typed} (${Math.round(length)})`;
+        const layer = !state.withinTolerance ? 'DIM_CONFLICT' : known ? 'DIM_MEASURED' : 'DIM_ASSUMED';
+        pairs.push(...text(layer, at(length / 2, 200), label, readableAngle(a, b)));
 
         for (const object of wall.objects) {
             const box = placeObject(object, length);

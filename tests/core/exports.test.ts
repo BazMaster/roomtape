@@ -63,6 +63,13 @@ describe('DXF', () => {
     });
 });
 
+describe('DXF of a survey with a mistake', () => {
+    it('shows both the typed and the drawn length', () => {
+        const label = readDxf(toDxf(example, analyse(example))).entities.find((e) => e.layer === 'DIM_CONFLICT')!;
+        expect(label.values.get(1)).toMatch(/^F \?3905 \(380\d\)$/);
+    });
+});
+
 describe('OBJ', () => {
     it('has the floor, every wall and every object', () => {
         const names = readObj(toObj(buildParts(example, analyse(example).outline))).objects.map((o) => o.name);
