@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
 import { expect, expectSaved, newRectangle, openExample, panelTab, test } from './helpers';
 
-test('measures a room with the keyboard and finds the misread wall', async ({ page }) => {
+/** A rectangle whose wall C was misread by 100 mm, typed without touching the mouse. */
+async function typeMisreadRoom(page: Page): Promise<void> {
     await newRectangle(page);
-
     // Type a wall, press Enter, type the next one.
     await page.getByLabel('Ceiling height', { exact: true }).fill('2650');
     await page.keyboard.press('Enter');
@@ -13,17 +14,33 @@ test('measures a room with the keyboard and finds the misread wall', async ({ pa
     }
     const plan = page.getByRole('group', { name: 'Floor plan' });
     await expect(plan.getByRole('button', { name: 'Wall C, 4,100 mm, measured' })).toBeVisible();
+}
 
-    // Four walls and no diagonal: something is wrong, but nobody is accused.
-    await panelTab(page, 'Check').click();
-    await expect(page.getByRole('heading', { name: 'The walls miss each other by 100 mm' })).toBeVisible();
-
+/** Both diagonals of the true room, so the misread wall contradicts them. */
+async function addDiagonals(page: Page): Promise<void> {
     const diagonal = page.getByRole('group', { name: 'Add a diagonal' }).getByLabel('Length', { exact: true });
     await diagonal.fill('5000');
     await diagonal.press('Enter');
     await diagonal.fill('5000');
     await diagonal.press('Enter');
     await expect(page.getByRole('heading', { name: 'These numbers cannot all be right' })).toBeVisible();
+}
+
+test('measures a room with the keyboard and says that something is wrong', async ({ page }) => {
+    await typeMisreadRoom(page);
+
+    // Four walls and no diagonal: something is wrong, but nobody is accused.
+    await panelTab(page, 'Check').click();
+    await expect(page.getByRole('heading', { name: 'The walls miss each other by 100 mm' })).toBeVisible();
+
+    await addDiagonals(page);
+});
+
+test('finds the misread wall after a few more readings', async ({ page }) => {
+    await typeMisreadRoom(page);
+    await panelTab(page, 'Check').click();
+    await addDiagonals(page);
+    const plan = page.getByRole('group', { name: 'Floor plan' });
 
     // Second readings clear the honest walls, measured corners clear the diagonals. Only C is left.
     for (const [wall, length] of [
