@@ -2,9 +2,16 @@
 
 ## Unreleased
 
-Made for phones.
+Made for phones, and own objects on walls.
 
-- Drag a wall or a corner to shape the room. Drag a window or its edges in the front view. Measured numbers do not move: the app says which one holds the wall.
+- Own objects: a board of 800 × 800 × 18 mm to start with, any size and any name. Doors, windows and the rest can be renamed too.
+- Things stick to each other, to corners, floor and ceiling. They do not overlap unless you allow it for a thing.
+- A double click or double touch opens all properties of a thing. On the plan it opens a wall from the front.
+- One row of tabs instead of two. Each tab shows a drawing with its numbers.
+- On a phone the numbers are a drawer that is closed at first.
+- Files have version 2. Files of version 1 can still be opened.
+
+- Drag a wall or a corner to shape the room. Drag a window sideways, up and down, or by its edges in the front view. Measured numbers do not move: the app says which one holds the wall.
 - Touch a number on a drawing to change only this number.
 - On a phone the drawing fills the screen. One line below it says what to measure next and leads through the room.
 - The length is also shown in centimetres while you type.

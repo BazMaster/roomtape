@@ -3,12 +3,13 @@ import { computed, ref, shallowRef } from 'vue';
 import type { Selection } from '../app/editor';
 import { formatMm, t } from '../app/i18n';
 import { shownValue, type Analysis, type ObjectField } from '../core/analysis';
-import { dragEdge, liftObject, slideObject, type Edge, type ObjectDrag } from '../core/drag';
+import { dragEdge, moveObject, type Edge, type ObjectDrag, type Surroundings } from '../core/drag';
 import type { Room, Wall, WallObject } from '../core/model';
 import type { NumberPlace } from '../core/numbers';
 import { isOpening, placeObject } from '../core/objects';
 import { placeId } from '../core/guide';
-import { cornerNumber, objectName, wallName } from './describe';
+import { cornerNumber, objectName, shortName, wallName } from './describe';
+import { useDoubleTap } from './useDoubleTap';
 import { useDrag } from './useDrag';
 import { useSize } from './useSize';
 
@@ -24,23 +25,30 @@ const emit = defineEmits<{
     edit: [place: NumberPlace];
     /** This number holds what the person tried to drag. */
     locked: [place: NumberPlace];
+    /** A double click or touch: show everything about this thing. */
+    open: [id: string];
 }>();
 
 const svg = ref<SVGSVGElement | null>(null);
 const size = useSize(svg, { width: 640, height: 400 });
 
-const MARGIN = { x: 62, top: 34, bottom: 56 };
+/** On a phone the height of the ceiling is written along the wall, so that the drawing can be bigger. */
+const compact = computed(() => size.value.width < 460);
+const MARGIN = { top: 34, bottom: 56 };
+const sides = computed(() => (compact.value ? { left: 34, right: 22 } : { left: 62, right: 62 }));
 
 const index = computed(() => props.room.walls.indexOf(props.wall));
 const length = computed(() => props.analysis.outline.lengths[index.value]!);
 const height = computed(() => props.room.ceiling.mm);
 const scale = computed(() =>
     Math.min(
-        Math.max(size.value.width - 2 * MARGIN.x, 40) / length.value,
+        Math.max(size.value.width - sides.value.left - sides.value.right, 40) / length.value,
         Math.max(size.value.height - MARGIN.top - MARGIN.bottom, 40) / height.value,
     ),
 );
-const left = computed(() => (size.value.width - length.value * scale.value) / 2);
+const left = computed(
+    () => (size.value.width + sides.value.left - sides.value.right - length.value * scale.value) / 2,
+);
 const floor = computed(
     () => MARGIN.top + (size.value.height - MARGIN.top - MARGIN.bottom + height.value * scale.value) / 2,
 );
@@ -68,13 +76,14 @@ const items = computed(() =>
         return {
             object,
             box,
+            inside: nameInside(object),
             name: objectName(props.room, props.wall.id, object.id),
             wrong: problems.value.has(object.id),
             selected: props.selection?.what === 'object' && props.selection.object === object.id,
             /** From the chosen corner to the near edge of the object. */
             offsetLine: object.from === 'left' ? [0, box.left] : [box.right, length.value],
             // On paper the name of a small thing stands away from the corner, because its distance is written there.
-            ...(props.still && !isOpening(object.kind)
+            ...(props.still && !nameInside(object)
                 ? object.from === 'left'
                     ? { nameX: x(box.left), nameAnchor: 'start' as const }
                     : { nameX: x(box.right), nameAnchor: 'end' as const }
@@ -94,10 +103,15 @@ const items = computed(() =>
     }),
 );
 
+/** The name stands in the middle of doors, windows and big own objects, and above everything small. */
+function nameInside(object: WallObject): boolean {
+    return isOpening(object.kind) || (object.kind === 'custom' && object.height.mm * scale.value > 28);
+}
+
 /** Width and height stand above the thing, never on the line of the ceiling, and inside when the drawing ends there. */
 function sizeY(object: WallObject, top: number): number {
     const ceiling = y(height.value);
-    let above = top - (isOpening(object.kind) ? 20 : 30);
+    let above = top - (nameInside(object) ? 20 : 30);
     if (Math.abs(above - ceiling) < 14) above = ceiling - 10;
     return above > 14 ? above : top + 32;
 }
@@ -143,20 +157,37 @@ function follow(event: PointerEvent, object: WallObject, change: (dx: number, dy
     });
 }
 
-/** One drag goes either sideways or up and down, so it never changes both distances. */
+/** Edges jump together from this many pixels, but never over more than 10 cm of the real wall. */
+const REACH = { pixels: 8, mm: 100 };
+
+const around = (object: WallObject): Surroundings => ({
+    length: length.value,
+    ceiling: height.value,
+    others: props.wall.objects.filter(({ id }) => id !== object.id),
+    reach: Math.min(REACH.pixels / scale.value, REACH.mm),
+});
+
+const doubleTap = useDoubleTap((id) => emit('open', id));
+
+function onPress(event: PointerEvent): void {
+    touched = null;
+    doubleTap.press(event);
+}
+
+/** Enter selects a thing, and opens it when it is selected already. */
+function onEnter(object: string, selected: boolean): void {
+    if (selected) emit('open', object);
+    else pick(object);
+}
+
 function onBody(event: PointerEvent, object: WallObject): void {
     touched = { object: object.id };
-    let sideways: boolean | null = null;
-    follow(event, object, (dx, dy) => {
-        // A door stands on the floor.
-        sideways ??= object.kind === 'door' || Math.abs(dx) >= Math.abs(dy);
-        return sideways ? slideObject(object, dx, length.value) : liftObject(object, dy, height.value);
-    });
+    follow(event, object, (x, y) => moveObject(object, { x, y }, around(object)));
 }
 
 function onEdge(event: PointerEvent, object: WallObject, edge: Edge): void {
     follow(event, object, (dx, dy) =>
-        dragEdge(object, edge, edge === 'left' || edge === 'right' ? dx : dy, length.value, height.value),
+        dragEdge(object, edge, edge === 'left' || edge === 'right' ? dx : dy, around(object)),
     );
 }
 
@@ -191,7 +222,7 @@ const numbers = computed(() => {
     if (props.still) return [];
     const list: { place: NumberPlace; x: number; y: number }[] = [
         { place: { what: 'length', wall: props.wall.id }, x: x(length.value / 2), y: y(0) + 34 },
-        { place: { what: 'ceiling' }, x: x(0) - 34, y: y(height.value / 2) },
+        { place: { what: 'ceiling' }, x: x(0) - (compact.value ? 18 : 34), y: y(height.value / 2) },
     ];
     for (const item of dimensioned.value) {
         const { object, box } = item;
@@ -214,7 +245,8 @@ const numbers = computed(() => {
         :viewBox="`0 0 ${size.width} ${size.height}`"
         :role="still ? 'img' : 'group'"
         :aria-label="t('wallViewLabel', { wall: wallName(room, wall.id) })"
-        @pointerdown.capture="touched = null"
+        @pointerdown.capture="onPress"
+        @click.capture="doubleTap.click"
         @click.self="emit('select', { what: 'wall', wall: wall.id })"
     >
         <rect
@@ -238,14 +270,15 @@ const numbers = computed(() => {
             v-for="(item, i) in items"
             :key="item.object.id"
             class="item"
-            :class="[item.object.kind, { selected: item.selected, wrong: item.wrong, opening: isOpening(item.object.kind) }]"
+            :class="[item.object.kind, { selected: item.selected, wrong: item.wrong, opening: isOpening(item.object.kind), inside: item.inside }]"
+            :data-open="still ? undefined : item.object.id"
             :role="still ? undefined : 'button'"
             :tabindex="still ? undefined : 0"
             :aria-label="still ? undefined : item.name"
             :aria-pressed="still ? undefined : item.selected"
             @pointerdown="onBody($event, wall.objects[i]!)"
             @click="tap({ object: item.object.id })"
-            @keydown.enter.prevent="pick(item.object.id)"
+            @keydown.enter.prevent="onEnter(item.object.id, item.selected)"
             @keydown.space.prevent="pick(item.object.id)"
         >
             <rect
@@ -275,11 +308,11 @@ const numbers = computed(() => {
             <text
                 class="halo name"
                 :x="item.nameX"
-                :y="isOpening(item.object.kind) ? (y(item.box.top) + y(item.box.bottom)) / 2 : y(item.box.top) - 9"
+                :y="item.inside ? (y(item.box.top) + y(item.box.bottom)) / 2 : y(item.box.top) - 9"
                 font-size="12"
                 :text-anchor="item.nameAnchor"
             >
-                {{ item.name }}
+                {{ shortName(item.name) }}
             </text>
         </g>
 
@@ -342,7 +375,12 @@ const numbers = computed(() => {
         <text :class="[state.status, { wrong: !state.withinTolerance }]" :x="x(length / 2)" :y="y(0) + 38" font-size="15" text-anchor="middle">
             {{ sign(state.status !== 'assumed') }}{{ formatMm(shownValue(state)) }}
         </text>
-        <text :x="x(0) - 14" :y="y(height / 2)" font-size="15" text-anchor="end" dominant-baseline="central" :class="{ assumed: !room.ceiling.measured }">
+        <text
+            :transform="`translate(${x(0) - 14} ${y(height / 2)})${compact ? ' rotate(-90)' : ''}`"
+            font-size="15"
+            :text-anchor="compact ? 'middle' : 'end'"
+            dominant-baseline="central" :class="{ assumed: !room.ceiling.measured }"
+        >
             {{ sign(room.ceiling.measured) }}{{ formatMm(height) }}
         </text>
         <g v-for="end in [0, 1]" :key="end">
@@ -459,6 +497,14 @@ const numbers = computed(() => {
     --halo: var(--sheet);
 }
 
+.custom .shape {
+    fill: var(--wall);
+}
+
+.custom.inside .halo {
+    --halo: var(--wall);
+}
+
 .detail {
     fill: none;
     stroke: var(--ink);
@@ -485,13 +531,13 @@ const numbers = computed(() => {
     fill: var(--tape);
 }
 
-.selected.opening .halo,
-.item.opening:focus-visible .halo {
+.selected.inside .halo,
+.item.inside:focus-visible .halo {
     --halo: var(--tape);
 }
 
-.selected.opening text,
-.item.opening:focus-visible text {
+.selected.inside text,
+.item.inside:focus-visible text {
     fill: var(--tape-ink);
 }
 

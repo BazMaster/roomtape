@@ -8,7 +8,7 @@ RoomTape checks room measurements while the person is still in the room. Type ta
 
 **Stack:** Vue 3, TypeScript, Vite, Three.js (3D view only), Vitest, Playwright. A static site: no server, no accounts, no tracking.
 
-**Out of scope for v0.1.0:** several rooms joined into a flat, furniture, curved walls, sloped ceilings, sync between devices, undocumented file formats.
+**Out of scope for v0.1.0:** several rooms joined into a flat, designing furniture (own objects are plain boxes on a wall), curved walls, sloped ceilings, sync between devices, undocumented file formats.
 
 ## Start of every session
 
@@ -38,6 +38,7 @@ Ports: use only 8170-8179.
 - Never change a typed number. If the drawing has to differ, say so next to the number and in the exported files.
 - Never mark a number as measured unless a person typed or confirmed it. Do not prefill a control field.
 - Dragging changes guesses only, never a measured number.
+- Dragging and adding never put a thing on top of another one, unless one of them has `overlaps`. Typing may, and the check reports it.
 - Name one number as wrong only when leaving it out makes the rest agree and helps clearly more than any other. Reading errors are normal. `tests/core/noise.test.ts` protects this rule.
 - Typed lengths are whole millimetres, typed angles are tenths of a degree. Round only when showing or exporting.
 - Rooms from files and from storage go through the same strict reader, `readRoomData`.

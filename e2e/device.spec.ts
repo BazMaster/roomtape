@@ -6,8 +6,9 @@ import { expect, expectSaved, newRectangle, openExample, panelTab, test } from '
 test('fits a phone without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await openExample(page);
-    for (const name of ['Measure', 'Check', 'On walls', 'Files'] as const) {
+    for (const name of ['Plan', 'Walls', 'Check', 'Files'] as const) {
         await panelTab(page, name).click();
+        if (await page.locator('#panel-panel').isHidden()) await page.getByRole('button', { name: 'Show all numbers' }).click();
         const wide = await page.evaluate(() =>
             [document.documentElement, document.querySelector('#panel-panel')!].some(
                 (element) => element.scrollWidth > element.clientWidth,
@@ -26,7 +27,7 @@ test('fits a phone without sideways scrolling', async ({ page }) => {
 test('switches the language, also for numbers, and remembers it', async ({ page }) => {
     await openExample(page);
     await page.getByLabel('Language').selectOption('ru');
-    await expect(page.getByRole('tab', { name: 'Замер' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Проверка' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
     await expect(page.getByText('известно 38 чисел из 42')).toBeVisible();
     await expect(page.getByLabel('Угол 2', { exact: true })).toHaveValue('90,3');

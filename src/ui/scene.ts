@@ -189,7 +189,7 @@ export class RoomScene {
         if (part.kind === 'floor') return themeColour('--line');
         if (part.kind === 'wall') return themeColour('--wall');
         if (part.kind === 'window') return themeColour('--derived');
-        if (part.kind === 'door' || part.kind === 'pipebox') return themeColour('--line-strong');
+        if (part.kind === 'door' || part.kind === 'pipebox' || part.kind === 'custom') return themeColour('--line-strong');
         return themeColour('--ink');
     }
 

@@ -11,7 +11,7 @@ import type { RoomScene } from './scene';
 import { useSize } from './useSize';
 
 const props = defineProps<{ room: Room; analysis: Analysis; selection: Selection | null }>();
-const emit = defineEmits<{ select: [selection: Selection | null] }>();
+const emit = defineEmits<{ select: [selection: Selection | null]; open: [id: string] }>();
 
 const box = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
@@ -28,6 +28,19 @@ function hasWebGl(): boolean {
     } catch {
         return false;
     }
+}
+
+/** The last click on the room: a second one on the same thing opens it. */
+let last: { id: string | null; time: number } = { id: null, time: 0 };
+
+function onPick(picked: { wall: string; object: string | null } | null): void {
+    const id = picked?.object ?? null;
+    const again = id !== null && last.id === id && performance.now() - last.time < 450;
+    last = { id: again ? null : id, time: performance.now() };
+    if (again) emit('open', id);
+    else if (!picked) emit('select', null);
+    else if (picked.object) emit('select', { what: 'object', wall: picked.wall, object: picked.object });
+    else emit('select', { what: 'wall', wall: picked.wall });
 }
 
 function show(): void {
@@ -55,11 +68,7 @@ onMounted(async () => {
     try {
         const module = await import('./scene');
         if (closed || !canvas.value) return;
-        scene.value = new module.RoomScene(canvas.value, (picked) => {
-            if (!picked) emit('select', null);
-            else if (picked.object) emit('select', { what: 'object', wall: picked.wall, object: picked.object });
-            else emit('select', { what: 'wall', wall: picked.wall });
-        });
+        scene.value = new module.RoomScene(canvas.value, onPick);
         scene.value.resize(size.value.width, size.value.height);
         show();
         state.value = 'ready';

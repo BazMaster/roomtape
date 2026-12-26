@@ -1,5 +1,6 @@
 import {
     areNeighbours,
+    hasDepth,
     LIMITS,
     OBJECT_KINDS,
     type Angle,
@@ -18,7 +19,9 @@ import {
  */
 
 export const FILE_FORMAT = 'roomtape';
-export const FILE_VERSION = 1;
+/** Version 2 added `name` and `overlaps` to things on walls. Version 1 is still read. */
+export const FILE_VERSION = 2;
+type Version = 1 | 2;
 
 export type ReadProblem =
     | 'too-big'
@@ -65,9 +68,10 @@ export function readRoomData(data: unknown): ReadResult {
         if (typeof data.version === 'number' && data.version > FILE_VERSION) {
             throw new FileError('newer-version', 'version');
         }
-        if (data.version !== FILE_VERSION) throw new FileError('not-roomtape', 'version');
+        const version = data.version;
+        if (version !== 1 && version !== FILE_VERSION) throw new FileError('not-roomtape', 'version');
         const file = fields(data, '', ['format', 'version', 'room']);
-        return { ok: true, room: readRoom(file.room, 'room') };
+        return { ok: true, room: readRoom(file.room, 'room', version) };
     } catch (error) {
         if (error instanceof FileError) return { ok: false, problem: error.problem, path: error.path };
         throw error;
@@ -139,13 +143,20 @@ function readRepeat(value: unknown, path: string): Repeat {
     };
 }
 
-function readObject(value: unknown, path: string): WallObject {
-    const raw = fields(value, path, ['id', 'kind', 'from', 'offset', 'bottom', 'width', 'height', 'depth']);
+const OBJECT_FIELDS = ['id', 'kind', 'from', 'offset', 'bottom', 'width', 'height', 'depth'] as const;
+
+function readObject(value: unknown, path: string, version: Version): WallObject {
+    const raw =
+        version === 1
+            ? { ...fields(value, path, OBJECT_FIELDS), name: null, overlaps: false }
+            : fields(value, path, [...OBJECT_FIELDS, 'name', 'overlaps']);
     const kind = oneOf(raw.kind, `${path}.kind`, OBJECT_KINDS);
-    if ((kind === 'pipebox') !== (raw.depth !== null)) throw new FileError('wrong-type', `${path}.depth`);
+    if (hasDepth(kind) !== (raw.depth !== null)) throw new FileError('wrong-type', `${path}.depth`);
     return {
         id: readId(raw.id, `${path}.id`),
         kind,
+        name: raw.name === null ? null : readName(raw.name, `${path}.name`, LIMITS.objectNameMax),
+        overlaps: yesNo(raw.overlaps, `${path}.overlaps`),
         from: oneOf(raw.from, `${path}.from`, ['left', 'right']),
         offset: readLength(raw.offset, `${path}.offset`, 0),
         bottom: readLength(raw.bottom, `${path}.bottom`, 0),
@@ -155,14 +166,14 @@ function readObject(value: unknown, path: string): WallObject {
     };
 }
 
-function readWall(value: unknown, path: string): Wall {
+function readWall(value: unknown, path: string, version: Version): Wall {
     const raw = fields(value, path, ['id', 'corner', 'length', 'repeats', 'objects']);
     return {
         id: readId(raw.id, `${path}.id`),
         corner: readAngle(raw.corner, `${path}.corner`),
         length: readLength(raw.length, `${path}.length`),
         repeats: list(raw.repeats, `${path}.repeats`, 0, LIMITS.repeatsMax, readRepeat),
-        objects: list(raw.objects, `${path}.objects`, 0, LIMITS.objectsMax, readObject),
+        objects: list(raw.objects, `${path}.objects`, 0, LIMITS.objectsMax, (item, at) => readObject(item, at, version)),
     };
 }
 
@@ -176,9 +187,9 @@ function readDiagonal(value: unknown, path: string): Diagonal {
     };
 }
 
-function readName(value: unknown, path: string): string {
+function readName(value: unknown, path: string, max: number): string {
     if (typeof value !== 'string') throw new FileError('wrong-type', path);
-    if (value.trim() === '' || value.length > LIMITS.nameMax) throw new FileError('out-of-range', path);
+    if (value.trim() === '' || value.length > max) throw new FileError('out-of-range', path);
     return value;
 }
 
@@ -186,10 +197,10 @@ function checkUnique(ids: { id: string }[], path: string): void {
     if (new Set(ids.map(({ id }) => id)).size !== ids.length) throw new FileError('duplicate', path);
 }
 
-function readRoom(value: unknown, path: string): Room {
+function readRoom(value: unknown, path: string, version: Version): Room {
     const raw = fields(value, path, ['id', 'name', 'ceiling', 'tolerance', 'walls', 'diagonals']);
     const tolerance = fields(raw.tolerance, `${path}.tolerance`, ['mm', 'tenths']);
-    const walls = list(raw.walls, `${path}.walls`, LIMITS.wallsMin, LIMITS.wallsMax, readWall);
+    const walls = list(raw.walls, `${path}.walls`, LIMITS.wallsMin, LIMITS.wallsMax, (item, at) => readWall(item, at, version));
     const diagonals = list(raw.diagonals, `${path}.diagonals`, 0, LIMITS.diagonalsMax, readDiagonal);
 
     checkUnique(walls, `${path}.walls`);
@@ -211,7 +222,7 @@ function readRoom(value: unknown, path: string): Room {
 
     return {
         id: readId(raw.id, `${path}.id`),
-        name: readName(raw.name, `${path}.name`),
+        name: readName(raw.name, `${path}.name`, LIMITS.nameMax),
         ceiling: readLength(raw.ceiling, `${path}.ceiling`, LIMITS.ceilingMin, LIMITS.ceilingMax),
         tolerance: {
             mm: whole(tolerance.mm, `${path}.tolerance.mm`, 0, LIMITS.toleranceMmMax),

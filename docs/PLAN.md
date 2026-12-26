@@ -23,7 +23,7 @@ The way of a number: a field sends it to `editor.change`, which makes a new room
 
 - `model.ts` is what the person entered. `outline.ts` turns it into springs, `solver.ts` finds where they rest.
 - `analysis.ts` compares, looks for a suspect and lists what is not measured.
-- `drag.ts` says what a finger may change, `guide.ts` what to measure next, `numbers.ts` reads and writes one number by its place.
+- `objects.ts` places things on walls, `drag.ts` says what a finger may change and what sticks together, `guide.ts` what to measure next, `numbers.ts` reads and writes one number by its place.
 - `mesh.ts` makes the 3D parts once, for both the 3D view and the OBJ file.
 
 ## Acceptance criteria

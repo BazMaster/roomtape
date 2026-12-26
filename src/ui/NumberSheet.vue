@@ -56,6 +56,12 @@ watch(() => props.place, restart);
 // The number may disappear while the sheet is open, for example after an undo.
 watch(number, (now) => now ?? emit('close'));
 
+/** The second touch of a quick double touch on a number must not close what the first one opened. */
+const openedAt = performance.now();
+function onBackdrop(): void {
+    if (performance.now() - openedAt > 500) emit('close');
+}
+
 function submit(): void {
     if (!number.value) return;
     if (draft.value === null || draft.value.trim() === '') {
@@ -87,9 +93,10 @@ function onInput(event: Event): void {
 <template>
     <dialog
         ref="dialog"
+        class="sheet"
         aria-labelledby="number-title"
         @cancel.prevent="emit('close')"
-        @click.self="emit('close')"
+        @click.self="onBackdrop"
     >
         <form v-if="number" novalidate @submit.prevent="submit">
             <div class="head">
@@ -135,21 +142,6 @@ function onInput(event: Event): void {
 </template>
 
 <style scoped>
-dialog {
-    width: min(26rem, 100vw);
-    max-width: none;
-    margin: 18vh auto auto;
-    padding: 0;
-    border: 0;
-    border-radius: 6px;
-    background: var(--sheet);
-    color: var(--ink);
-}
-
-dialog::backdrop {
-    background: rgb(10 25 24 / 35%);
-}
-
 form {
     display: grid;
     gap: 0.625rem;
@@ -222,12 +214,5 @@ form > .plain {
     padding: 0.375rem 0;
     text-decoration: underline;
     text-underline-offset: 3px;
-}
-
-@media (max-width: 56rem) {
-    dialog {
-        margin-top: 0;
-        border-radius: 0 0 6px 6px;
-    }
 }
 </style>

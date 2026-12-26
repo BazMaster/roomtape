@@ -6,6 +6,7 @@ import type { Analysis } from '../core/analysis';
 import { nextStep } from '../core/guide';
 import type { Room } from '../core/model';
 import { placeOf, type NumberPlace } from '../core/numbers';
+import AppIcon from './AppIcon.vue';
 import { diagonalName, findingText, numberName, objectName, placeName } from './describe';
 
 /**
@@ -15,8 +16,10 @@ import { diagonalName, findingText, numberName, objectName, placeName } from './
 const props = defineProps<{ room: Room; analysis: Analysis; selection: Selection | null; view: 'plan' | 'wall' | 'space' }>();
 const emit = defineEmits<{
     edit: [place: NumberPlace, guided: boolean];
-    open: [panel: 'check' | 'objects' | 'files'];
-    front: [];
+    open: [tab: 'check' | 'files' | 'walls'];
+    /** Pull the panel up. */
+    panel: [];
+    properties: [id: string];
 }>();
 
 interface Action {
@@ -30,16 +33,23 @@ const bar = computed<{ text: string; hint?: string; actions: Action[] }>(() => {
         label,
         act: () => emit('edit', placeOf(room, key), false),
     });
-    const front: Action = { label: t('wallFront'), act: () => emit('front') };
+    const front: Action = { label: t('wallFront'), act: () => emit('open', 'walls') };
 
     if (selection?.what === 'object') {
+        const { object } = selection;
+        const problem = analysis.findings.find(
+            (finding) =>
+                finding.code === 'object' &&
+                (finding.object === object || (finding.problem === 'overlap' && finding.other === object)),
+        );
+        const hint = problem ? findingText(room, analysis, problem).title : props.view === 'wall' ? t('thingHint') : null;
         return {
-            text: objectName(room, selection.wall, selection.object),
-            ...(props.view === 'wall' ? { hint: t('thingHint') } : {}),
-            actions: [...(props.view === 'wall' ? [] : [front]), { label: t('more'), act: () => emit('open', 'objects') }],
+            text: objectName(room, selection.wall, object),
+            ...(hint ? { hint } : {}),
+            actions: [{ label: t('properties'), act: () => emit('properties', object) }, ...(props.view === 'plan' ? [front] : [])],
         };
     }
-    if (props.view === 'wall') return { text: t('panel_objects'), actions: [{ label: t('addThing'), act: () => emit('open', 'objects') }] };
+    if (props.view === 'wall') return { text: t('wallThings'), actions: [{ label: t('addThing'), act: () => emit('panel') }] };
     if (selection?.what === 'wall') {
         const key = `length:${selection.wall}` as const;
         return { text: numberName(room, key), actions: [enter(key, t('wallLength')), front] };
@@ -87,6 +97,9 @@ const bar = computed<{ text: string; hint?: string; actions: Action[] }>(() => {
         >
             {{ action.label }}
         </button>
+        <button type="button" class="button icon" :aria-label="t('openPanel')" :title="t('openPanel')" @click="emit('panel')">
+            <AppIcon name="up" />
+        </button>
     </div>
 </template>
 
@@ -106,7 +119,7 @@ p {
     line-height: 1.25;
 }
 
-.button {
+.button:not(.icon) {
     padding-inline: 0.75rem;
 }
 </style>

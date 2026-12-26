@@ -19,8 +19,8 @@ The kitchen in the pictures is invented.
 - **Every number has a status.** Measured, assumed, or following from the measured ones. The drawings, the DXF file and the printed sheet show the difference.
 - **Checks.** Add diagonals, corner angles or second readings of a wall. RoomTape compares them with the drawing, in millimetres, with a tolerance you set.
 - **Points at the wrong number when one stands out clearly.** If several could be wrong, it lists them and asks for one more reading. A typed number is never changed.
-- **Things on walls.** Doors, windows, sockets, water, gas, vents and boxed pipes, measured from the left or right corner, with warnings when they overlap or do not fit.
-- **Made for a phone.** The app asks for one number at a time and says what to measure next. Walls, corners and the edges of windows can be dragged while they are guesses; a finger never changes a measured number.
+- **Things on walls.** Doors, windows, sockets, water, gas, vents, boxed pipes and own objects with any name and size, measured from the left or right corner. They stick to each other while you drag them, and the app warns when they overlap or do not fit.
+- **Made for a phone.** The app asks for one number at a time and says what to measure next. Walls, corners and the edges of windows can be dragged while they are guesses; a finger never changes a measured number. A double touch opens all properties of a thing.
 - **Three views.** Plan, every wall from the front, and 3D.
 - **Files.** JSON to open again, DXF for CAD, OBJ for 3D programs, and a survey sheet to print with a list of what is still not measured.
 - **Works offline.** No server, no account, no tracking. English, Romanian and Russian.

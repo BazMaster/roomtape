@@ -28,12 +28,18 @@ export function kindName(kind: ObjectKind): string {
     return t(`kind_${kind}`);
 }
 
-/** "Socket 2" when there are several of a kind on the wall. */
+/** The own name of the thing, or its kind: "Socket 2" when there are several of a kind on the wall. */
 export function objectName(room: Room, wallId: string, objectId: string): string {
     const objects = room.walls.find((wall) => wall.id === wallId)!.objects;
     const object = objects.find((item) => item.id === objectId)!;
-    const same = objects.filter((item) => item.kind === object.kind);
+    if (object.name !== null) return object.name;
+    const same = objects.filter((item) => item.kind === object.kind && item.name === null);
     return same.length === 1 ? kindName(object.kind) : `${kindName(object.kind)} ${same.indexOf(object) + 1}`;
+}
+
+/** For a drawing, where a long name would run over everything else. */
+export function shortName(name: string): string {
+    return name.length > 18 ? `${name.slice(0, 17).trimEnd()}…` : name;
 }
 
 function splitKey(key: NumberKey): [kind: 'length' | 'angle' | 'diagonal', id: string] {
