@@ -30,7 +30,7 @@ async function answer(page: Page, name: string, value: string): Promise<void> {
 /** The window of wall A, selected in the front view. */
 async function addWindow(page: Page): Promise<void> {
     await newRectangle(page);
-    await page.getByRole('tab', { name: 'Wall', exact: true }).click();
+    await page.getByRole('tab', { name: 'Walls' }).click();
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('button', { name: 'Window', exact: true }).click();
     await expect(page.locator('.handle')).toHaveCount(4);
@@ -40,7 +40,7 @@ test('starts with the drawing and one next step instead of many fields', async (
     await newRectangle(page);
     await expect(page.getByText('Next: Wall A')).toBeVisible();
     await expect(page.locator('#panel-panel')).toBeHidden();
-    await panelTab(page, 'Measure').click();
+    await page.getByRole('button', { name: 'Show all numbers' }).click();
     await expect(page.getByLabel('Wall A', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Hide the numbers' }).click();
     await expect(page.locator('#panel-panel')).toBeHidden();
@@ -146,9 +146,9 @@ test('changes a window by its edges and stores it', async ({ page }) => {
     await expect(page.getByText('Window: width is measured, so dragging does not change it.')).toBeVisible();
     await expectSaved(page);
     await page.reload();
-    await panelTab(page, 'On walls').click();
-    await page.getByRole('button', { name: /^Window/ }).first().click();
-    await expect(page.getByLabel('Width', { exact: true })).toHaveValue('1,300');
+    await page.getByRole('tab', { name: 'Walls' }).click();
+    await page.locator('.item.window').dblclick();
+    await expect(sheet(page).getByLabel('Width', { exact: true })).toHaveValue('1,300');
 });
 
 test('a finger drags the wall and does not scroll the page', async ({ page, browserName }) => {
@@ -170,4 +170,95 @@ test('shows a contradiction in the step line', async ({ page }) => {
     await expect(page.getByText('Wall F looks wrong')).toBeVisible();
     await page.getByRole('button', { name: 'Look', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Wall F looks wrong' })).toBeVisible();
+});
+
+/** An own object on wall A: the big button, without choosing anything else. */
+async function addOwn(page: Page): Promise<void> {
+    await page.getByRole('button', { name: 'Add', exact: true }).or(page.getByRole('button', { name: 'Show all numbers' })).first().click();
+    await page.getByRole('button', { name: /^Own object/ }).click();
+    await expect(page.locator('#panel-panel')).toBeHidden();
+}
+
+test('gives the drawing most of the screen, and the numbers wait in a drawer', async ({ page }) => {
+    await newRectangle(page);
+    for (const name of ['Plan', 'Walls', '3D'] as const) {
+        await panelTab(page, name).click();
+        await expect(page.locator('#panel-panel')).toBeHidden();
+        const box = (await page.locator('.canvas').boundingBox())!;
+        expect(box.height, name).toBeGreaterThan(740 * 0.65);
+        expect(box.width, name).toBe(360);
+    }
+    // One tab brings the drawing and its numbers together.
+    await panelTab(page, 'Walls').click();
+    await page.getByRole('button', { name: 'Show all numbers' }).click();
+    await expect(page.getByRole('heading', { name: 'Add to Wall A' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Wall A seen' })).toBeVisible();
+});
+
+test('makes an own object, renames it and stores it', async ({ page }) => {
+    await newRectangle(page);
+    await panelTab(page, 'Walls').click();
+    await addOwn(page);
+    const board = page.locator('.item.custom');
+    const { x, y } = await middle(board.locator('.shape'));
+    await page.touchscreen.tap(x, y);
+    await expect(sheet(page)).toHaveCount(0);
+    await page.waitForTimeout(600);
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+    await expect(sheet(page).getByRole('heading', { name: 'Object' })).toBeVisible();
+    for (const [field, value] of [['Width', '800'], ['Height', '800'], ['Depth', '18']] as const) {
+        await expect(sheet(page).getByLabel(field, { exact: true })).toHaveValue(value);
+    }
+    await sheet(page).getByLabel('Name').fill('Side panel');
+    await sheet(page).getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: 'Side panel' })).toBeVisible();
+    await expectSaved(page);
+    await page.reload();
+
+    // The same double touch works on the plan.
+    await page.locator('.object.custom .shape').dblclick();
+    await expect(sheet(page).getByLabel('Name')).toHaveValue('Side panel');
+    // An empty name brings the usual one back.
+    await sheet(page).getByLabel('Name').fill('');
+    await page.keyboard.press('Enter');
+    await expect(sheet(page).getByRole('heading', { name: 'Object' })).toBeVisible();
+});
+
+test('a double touch on a wall opens it from the front', async ({ page }) => {
+    await newRectangle(page);
+    const { x, y } = await middle(wall(page, 'B').locator('.wall'));
+    await page.mouse.dblclick(x, y);
+    await expect(page.getByRole('group', { name: 'Wall B seen' })).toBeVisible();
+    await expect(panelTab(page, 'Walls')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('own objects stand side by side and overlap only on purpose', async ({ page }) => {
+    await newRectangle(page);
+    await panelTab(page, 'Walls').click();
+    await addOwn(page);
+    await addOwn(page);
+    const [first, second] = [page.locator('.item.custom').nth(0), page.locator('.item.custom').nth(1)];
+    // From the drawing itself: some browsers add the line width to the box on the screen.
+    const read = async (item: Locator, name: string) => Number(await item.locator('.shape').getAttribute(name));
+    const gap = async (): Promise<number> => (await read(first, 'x')) - (await read(second, 'x')) - (await read(second, 'width'));
+    expect(Math.abs(await gap())).toBeLessThan(1);
+
+    // Pushed a little into the other one it stays beside it. Pulled away it leaves a gap.
+    await drag(page, second.locator('.shape'), 15, 0);
+    expect(Math.abs(await gap())).toBeLessThan(1);
+    await drag(page, second.locator('.shape'), -25, 0);
+    expect(await gap()).toBeGreaterThan(5);
+
+    await page.getByRole('button', { name: 'Properties' }).click();
+    await sheet(page).getByLabel('May overlap other things').check();
+    await sheet(page).getByRole('button', { name: 'Done' }).click();
+    await drag(page, second.locator('.shape'), 50, 0);
+    expect(await gap()).toBeLessThan(-5);
+    await expect(page.locator('.item.wrong')).toHaveCount(0);
+
+    // Not allowed any more: now it is a problem, and nothing was moved behind the back.
+    await page.getByRole('button', { name: 'Properties' }).click();
+    await sheet(page).getByLabel('May overlap other things').uncheck();
+    await expect(sheet(page).getByText('Object 1 and Object 2 overlap')).toBeVisible();
 });

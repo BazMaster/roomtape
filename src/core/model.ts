@@ -25,19 +25,23 @@ export interface Repeat {
     atHeight: number;
 }
 
-export const OBJECT_KINDS = ['door', 'window', 'socket', 'water', 'gas', 'vent', 'pipebox'] as const;
+export const OBJECT_KINDS = ['door', 'window', 'socket', 'water', 'gas', 'vent', 'pipebox', 'custom'] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export interface WallObject {
     id: string;
     kind: ObjectKind;
+    /** Null: it is called by its kind. */
+    name: string | null;
+    /** It may lie over other things on purpose, for example a board in front of a socket. */
+    overlaps: boolean;
     /** The corner the offset is measured from, as seen from inside the room. */
     from: 'left' | 'right';
     offset: Length;
     bottom: Length;
     width: Length;
     height: Length;
-    /** How far a boxed pipe comes into the room. Null for flat objects. */
+    /** How far a boxed pipe or an own object comes into the room. Null for flat things. */
     depth: Length | null;
 }
 
@@ -87,10 +91,16 @@ export const LIMITS = {
     repeatsMax: 5,
     objectsMax: 30,
     nameMax: 80,
+    objectNameMax: 40,
     toleranceMmMax: 100,
     toleranceTenthsMax: 100,
     fileBytes: 1_000_000,
 } as const;
+
+/** Only these come into the room so far that their depth is asked for. */
+export function hasDepth(kind: ObjectKind): boolean {
+    return kind === 'pipebox' || kind === 'custom';
+}
 
 export function isLength(value: number, min: number = LIMITS.lengthMin, max: number = LIMITS.lengthMax): boolean {
     return Number.isInteger(value) && value >= min && value <= max;

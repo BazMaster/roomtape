@@ -30,8 +30,8 @@ export async function newRectangle(page: Page): Promise<void> {
     await expect(page.getByRole('group', { name: 'Floor plan' })).toBeVisible();
 }
 
-export function panelTab(page: Page, name: 'Measure' | 'Check' | 'On walls' | 'Files') {
-    return page.getByRole('tablist', { name: 'Numbers' }).getByRole('tab', { name });
+export function panelTab(page: Page, name: 'Plan' | 'Walls' | '3D' | 'Check' | 'Files') {
+    return page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name });
 }
 
 export async function expectSaved(page: Page): Promise<void> {

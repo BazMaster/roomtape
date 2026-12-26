@@ -113,6 +113,27 @@ describe('objects on walls', () => {
         }
     });
 
+    it('are added beside each other, and on top of each other when the wall is full', () => {
+        const empty = createRoom('rectangle', 'Room', newId);
+        const wall = empty.walls[0]!.id;
+        let room = empty;
+        for (let i = 0; i < 6; i += 1) room = addObject(room, wall, 'custom', 4000, newId);
+        const boxes = room.walls[0]!.objects.map((object) => placeObject(object, 4000));
+        expect(boxes.map(({ left, bottom }) => [left, bottom])).toEqual([[1600, 0], [800, 0], [2400, 0], [0, 0], [3200, 0], [1600, 800]]);
+        expect(room.walls[0]!.objects[0]).toMatchObject({ width: { mm: 800 }, height: { mm: 800 }, depth: { mm: 18 } });
+        expect(objectFindings(room)).toEqual([]);
+
+        // A door needs the floor, and there is no floor left.
+        const crowded = addObject(room, wall, 'door', 4000, newId);
+        expect(objectFindings(crowded).length).toBeGreaterThan(0);
+    });
+
+    it('may overlap when one of them is allowed to', () => {
+        const over = changeObject(example, 'wall-a', 'socket-1', (o) => ({ ...o, from: 'left', offset: { mm: 2000, measured: true } }));
+        expect(objectFindings(over)).toHaveLength(1);
+        expect(objectFindings(changeObject(over, 'wall-a', 'window', (o) => ({ ...o, overlaps: true })))).toEqual([]);
+    });
+
     it('are reported when they overlap, and touching is fine', () => {
         const move = (mm: number) =>
             changeObject(example, 'wall-a', 'socket-1', (o) => ({ ...o, from: 'left', offset: { mm, measured: true } }));

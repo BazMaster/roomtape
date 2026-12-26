@@ -1,7 +1,7 @@
 import type { Analysis, ObjectField } from './analysis';
 import { crossingWalls, DEGREE, distance, insideAngle, type Point } from './geometry';
 import { LIMITS, type Length, type Room, type WallObject } from './model';
-import { placeObject } from './objects';
+import { obstacles, overlap, placeObject, type Rectangle } from './objects';
 import type { NumberKey } from './outline';
 
 /**
@@ -155,30 +155,110 @@ function change(object: WallObject, values: Partial<Record<ObjectField, number>>
     return { object: next, lock: null };
 }
 
-/** Moves along the wall. `by` is positive to the right. */
-export function slideObject(object: WallObject, by: number, wallLength: number): ObjectDrag {
-    const most = Math.max(0, Math.floor(wallLength - object.width.mm));
-    const wanted = object.offset.mm + (object.from === 'left' ? by : -by);
-    return change(object, { offset: between(toStep(wanted), 0, most) });
+/** What is around the thing under the finger, in millimetres. */
+export interface Surroundings {
+    length: number;
+    ceiling: number;
+    others: readonly WallObject[];
+    /** Edges closer than this jump together. */
+    reach: number;
 }
 
-/** Moves up and down. */
-export function liftObject(object: WallObject, by: number, ceiling: number): ObjectDrag {
-    const most = Math.max(0, ceiling - object.height.mm);
-    return change(object, { bottom: between(toStep(object.bottom.mm + by), 0, most) });
+/** The nearest of the values that is close enough, or null. */
+function magnet(value: number, targets: readonly number[], reach: number): number | null {
+    const near = targets.filter((target) => Math.abs(target - value) <= reach);
+    return near.length === 0 ? null : near.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a));
 }
 
-/** Moves one edge, the opposite edge stays. `by` is positive to the right and up. */
-export function dragEdge(object: WallObject, edge: Edge, by: number, wallLength: number, ceiling: number): ObjectDrag {
+/**
+ * Moves a thing. `by` is positive to the right and up. It sticks to the edges of other things,
+ * the corners, the floor and the ceiling. It never stops on top of another thing: pushed against
+ * it, it waits at the edge and appears on the other side when the finger is far enough.
+ */
+export function moveObject(object: WallObject, by: Point, around: Surroundings): ObjectDrag {
+    const { length, ceiling, others, reach } = around;
     const [width, height] = [object.width.mm, object.height.mm];
-    const box = placeObject(object, wallLength);
-    if (edge === 'left' || edge === 'right') {
-        const space = Math.floor(edge === 'left' ? box.right : wallLength - box.left);
-        const next = between(toStep(width + (edge === 'right' ? by : -by)), OBJECT_MIN, Math.max(space, OBJECT_MIN));
-        // The distance changes only when the edge next to the corner moves.
-        return change(object, { width: next, offset: object.offset.mm + (edge === object.from ? width - next : 0) });
+    const box = placeObject(object, length);
+    const all = others.map((other) => placeObject(other, length));
+    const solid = obstacles(object, others, length);
+    const sideways = object.kind === 'door' || Math.abs(by.x) >= Math.abs(by.y);
+    const held = { x: object.offset.measured, y: object.bottom.measured || object.kind === 'door' };
+    const most = { x: Math.max(0, length - width), y: Math.max(0, ceiling - height) };
+
+    /** Where the finger wants it. A finger that moves sideways also shakes a little up and down: that is ignored. */
+    const wantLeft = (): number => {
+        if (held.x || (!sideways && Math.abs(by.x) <= reach)) return box.left;
+        const left = box.left + by.x;
+        const edges = all.flatMap((other) => [other.left, other.right, other.left - width, other.right - width]);
+        const step = object.from === 'left' ? toStep(left) : length - width - toStep(length - width - left);
+        return between(magnet(left, [0, most.x, ...edges], reach) ?? step, 0, most.x);
+    };
+    const wantBottom = (): number => {
+        if (held.y || (sideways && Math.abs(by.y) <= reach)) return box.bottom;
+        const bottom = box.bottom + by.y;
+        const edges = all.flatMap((other) => [other.bottom, other.top, other.bottom - height, other.top - height]);
+        return between(magnet(bottom, [0, most.y, ...edges], reach) ?? toStep(bottom), 0, most.y);
+    };
+    const wanted = { x: wantLeft(), y: wantBottom() };
+
+    const inside = (max: number) => (at: number) => at >= 0 && at <= max;
+    const lefts = held.x ? [] : solid.flatMap((other) => [other.left - width, other.right]).filter(inside(most.x));
+    const bottoms = held.y ? [] : solid.flatMap((other) => [other.bottom - height, other.top]).filter(inside(most.y));
+    let best: Point | null = null;
+    let far = Infinity;
+    for (const x of [wanted.x, ...lefts]) {
+        for (const y of [wanted.y, ...bottoms]) {
+            const away = Math.hypot(x - wanted.x, y - wanted.y);
+            if (away >= far) continue;
+            const there = { left: x, right: x + width, bottom: y, top: y + height };
+            if (solid.some((other) => overlap(there, other))) continue;
+            [best, far] = [{ x, y }, away];
+        }
     }
-    const space = edge === 'top' ? ceiling - box.bottom : box.top;
-    const next = between(toStep(height + (edge === 'top' ? by : -by)), OBJECT_MIN, Math.max(space, OBJECT_MIN));
-    return change(object, { height: next, bottom: object.bottom.mm + (edge === 'bottom' ? height - next : 0) });
+    // No free place at all: it stays where it is.
+    const to = best ?? { x: box.left, y: box.bottom };
+    const still = Math.abs(to.x - box.left) < 0.5 && Math.abs(to.y - box.bottom) < 0.5;
+    if (still && sideways && object.offset.measured) return { object: null, lock: 'offset' };
+    if (still && !sideways && object.bottom.measured) return { object: null, lock: 'bottom' };
+    if (still) return { object, lock: null };
+    const offset = Math.round(object.from === 'left' ? to.x : length - width - to.x);
+    return change(object, {
+        offset: held.x ? object.offset.mm : Math.max(0, offset),
+        bottom: held.y ? object.bottom.mm : Math.round(to.y),
+    });
+}
+
+/** Moves one edge, the opposite edge stays. `by` is positive to the right and up. The edge stops at the next thing. */
+export function dragEdge(object: WallObject, edge: Edge, by: number, around: Surroundings): ObjectDrag {
+    const box = placeObject(object, around.length);
+    const flat = edge === 'left' || edge === 'right';
+    /** The two ends of a rectangle in the direction of the drag. */
+    const ends = (item: Rectangle): [low: number, high: number] => (flat ? [item.left, item.right] : [item.bottom, item.top]);
+    const [low, high] = ends(box);
+    const size = flat ? object.width.mm : object.height.mm;
+    const wallEnd = flat ? around.length : around.ceiling;
+    const forward = edge === 'right' || edge === 'top';
+    const [fixed, sign] = forward ? [low, 1] : [high, -1];
+
+    // Only things that the growing side would really meet: beyond the edge and at the same height.
+    const beyond = flat ? { left: -Infinity, right: Infinity } : { bottom: -Infinity, top: Infinity };
+    const inTheWay = obstacles(object, around.others, around.length)
+        .filter((other) => overlap({ ...box, ...beyond }, other) && !overlap(box, other))
+        .map(ends)
+        .filter(([from, to]) => (forward ? from > low : to < high));
+    const limit = forward
+        ? Math.min(wallEnd, ...inTheWay.map(([from]) => from))
+        : Math.max(0, ...inTheWay.map(([, to]) => to));
+
+    const lines = [0, wallEnd, ...around.others.flatMap((other) => ends(placeObject(other, around.length)))];
+    const line = magnet(fixed + sign * size + by, lines, around.reach);
+    const wanted = line === null ? toStep(size + sign * by) : Math.round((line - fixed) * sign);
+    // Half a millimetre is only rounding of the drawn wall.
+    const space = Math.floor((limit - fixed) * sign + 0.5);
+    const next = between(wanted, OBJECT_MIN, Math.max(space, OBJECT_MIN));
+    if (flat) {
+        // The distance changes only when the edge next to the corner moves.
+        return change(object, { width: next, offset: object.offset.mm + (edge === object.from ? size - next : 0) });
+    }
+    return change(object, { height: next, bottom: object.bottom.mm + (edge === 'bottom' ? size - next : 0) });
 }

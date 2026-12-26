@@ -10,6 +10,7 @@ import { placeOf, type NumberPlace } from '../core/numbers';
 import type { NumberKey } from '../core/outline';
 import { isOpening, placeObject } from '../core/objects';
 import { diagonalName, numberName, objectName, statusName, withUnit } from './describe';
+import { useDoubleTap } from './useDoubleTap';
 import { useDrag } from './useDrag';
 import { useSize } from './useSize';
 
@@ -25,6 +26,8 @@ const emit = defineEmits<{
     reshape: [room: Room];
     /** This number holds what the person tried to drag. */
     locked: [place: NumberPlace];
+    /** A double click or touch: open this wall, or show everything about this thing. */
+    open: [id: string];
 }>();
 
 const svg = ref<SVGSVGElement | null>(null);
@@ -101,6 +104,13 @@ const around = (i: number): number[] => [(i + props.room.walls.length - 1) % pro
  */
 let touched: NumberKey | null = null;
 const touch = (key: NumberKey | null): void => void (touched = key);
+
+const doubleTap = useDoubleTap((id) => emit('open', id));
+function onPress(event: PointerEvent): void {
+    touched = null;
+    doubleTap.press(event);
+}
+
 const path = (points: Point[]): string => points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
 const suspect = computed(() => {
@@ -263,7 +273,8 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
         :viewBox="`0 0 ${size.width} ${size.height}`"
         :role="still ? 'img' : 'group'"
         :aria-label="t('planLabel')"
-        @pointerdown.capture="touch(null)"
+        @pointerdown.capture="onPress"
+        @click.capture="doubleTap.click"
         @click="emit('select', null)"
     >
         <polygon class="floor" :points="path(corners)" />
@@ -308,10 +319,11 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
             v-bind="selectable(wall.title, { what: 'wall', wall: wall.id }, isWall(wall.id))"
             @pointerdown="onDown($event, [i])"
         >
-            <line class="touch" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
-            <line class="glow" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
+            <line class="touch" :data-open="wall.id" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
+            <line class="glow" :data-open="wall.id" :x1="wall.from.x" :y1="wall.from.y" :x2="wall.to.x" :y2="wall.to.y" />
             <line
                 class="line wall"
+                :data-open="wall.id"
                 :class="[wall.status, { wrong: wall.wrong }]"
                 :x1="wall.from.x"
                 :y1="wall.from.y"
@@ -345,6 +357,7 @@ const isDiagonal = (id: string): boolean => props.selection?.what === 'diagonal'
                 v-for="item in wall.objects"
                 :key="item.object.id"
                 class="pick object"
+                :data-open="item.object.id"
                 :class="[item.object.kind, { selected: isObject(item.object.id) }]"
                 v-bind="
                     selectable(
@@ -480,7 +493,8 @@ circle.touch {
     fill: var(--ink);
 }
 
-.pipebox .shape {
+.pipebox .shape,
+.custom .shape {
     fill: var(--line-strong);
 }
 

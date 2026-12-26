@@ -9,49 +9,80 @@ import { LIMITS, type WallObject } from '../core/model';
 import { numberAt, setNumber, type NumberPlace } from '../core/numbers';
 import AppIcon from './AppIcon.vue';
 import CheckPanel from './CheckPanel.vue';
-import { placeName, wallName } from './describe';
+import { objectName, placeName, wallName } from './describe';
 import FilesPanel from './FilesPanel.vue';
 import MeasurePanel from './MeasurePanel.vue';
 import NumberSheet from './NumberSheet.vue';
-import ObjectsPanel from './ObjectsPanel.vue';
+import ObjectProperties from './ObjectProperties.vue';
+import ObjectSheet from './ObjectSheet.vue';
 import PlanView from './PlanView.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import SpaceView from './SpaceView.vue';
 import StepBar from './StepBar.vue';
 import TabBar from './TabBar.vue';
 import TapeProgress from './TapeProgress.vue';
+import WallPanel from './WallPanel.vue';
 import WallView from './WallView.vue';
 
 const props = defineProps<{ editor: Editor; stored: boolean }>();
 const { room, analysis, selection, currentWall, select, change, undo, redo, canUndo, canRedo, saveState } = props.editor;
 
-const VIEWS = ['plan', 'wall', 'space'] as const;
-const PANELS = ['measure', 'check', 'objects', 'files'] as const;
-const view = ref<(typeof VIEWS)[number]>('plan');
-const panel = ref<(typeof PANELS)[number]>('measure');
-/** On a phone the numbers are hidden at first, so that the drawing has the screen. Wide screens always show both. */
-const panelOpen = ref(false);
+/** One row of tabs. Each shows a drawing and the numbers that belong to it, so nothing has to be chosen twice. */
+const TABS = {
+    plan: { view: 'plan', title: 'roomSizes' },
+    walls: { view: 'wall', title: 'view_walls' },
+    space: { view: 'space', title: 'view_walls' },
+    check: { view: 'plan', title: 'view_check' },
+    files: { view: 'plan', title: 'view_files' },
+} as const;
+type Tab = keyof typeof TABS;
 
-function openPanel(id: (typeof PANELS)[number]): void {
-    panel.value = id;
-    panelOpen.value = true;
-}
-
-const views = computed(() => VIEWS.map((id) => ({ id, label: t(`view_${id}`) })));
-const panels = computed(() =>
-    PANELS.map((id) => ({
+const tab = ref<Tab>('plan');
+const view = computed(() => TABS[tab.value].view);
+/** On a phone the numbers are a drawer that is closed at first, so that the drawing has the screen. Wide screens show both. */
+const drawer = ref(false);
+const tabs = computed(() =>
+    (Object.keys(TABS) as Tab[]).map((id) => ({
         id,
-        label: t(`panel_${id}`),
+        label: t(`view_${id}`),
         ...(id === 'check' ? { badge: analysis.value.findings.length } : {}),
     })),
 );
 
-/** The panel that shows the selected thing opens by itself. */
+/** "Check" and "Files" are nothing without their panel, so it opens with them. */
+function onTab(): void {
+    drawer.value = tab.value === 'check' || tab.value === 'files';
+}
+
+function openTab(id: Tab): void {
+    tab.value = id;
+    onTab();
+}
+
+/** The thing whose properties are open in a window. */
+const opened = ref<string | null>(null);
+
+/** After a double click. A wall opens from the front, a thing shows its properties. */
+function open(id: string): void {
+    const wall = room.value.walls.find((item) => item.id === id);
+    if (wall) {
+        select({ what: 'wall', wall: id });
+        openTab('walls');
+    } else opened.value = id;
+}
+
+const selectedObject = computed(() => {
+    const { value } = selection;
+    if (value?.what !== 'object') return null;
+    const wall = room.value.walls.find(({ id }) => id === value.wall);
+    const object = wall?.objects.find(({ id }) => id === value.object);
+    return wall && object ? { wall, object } : null;
+});
+
+/** Beside the plan the panel follows what is selected on it. */
 watch(selection, (now) => {
     if (!now) return;
-    if (now.what === 'diagonal') panel.value = 'check';
-    else if (now.what === 'object') panel.value = 'objects';
-    else if (now.what === 'corner' || panel.value !== 'objects') panel.value = 'measure';
+    if (view.value === 'plan') tab.value = now.what === 'diagonal' ? 'check' : 'plan';
     void nextTick(() => {
         const selected = document.querySelector('#panel-panel .selected');
         // Only when it is out of sight: a list that jumps under the finger is worse.
@@ -61,7 +92,7 @@ watch(selection, (now) => {
 
 /** Every panel starts at its top. */
 const content = ref<HTMLElement | null>(null);
-watch(panel, () => content.value?.scrollTo(0, 0), { flush: 'post' });
+watch(tab, () => content.value?.scrollTo(0, 0), { flush: 'post' });
 
 function step(by: 1 | -1): void {
     const { walls } = room.value;
@@ -169,10 +200,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
             </button>
         </header>
 
-        <main>
-            <section class="drawings" :aria-label="t('views')">
-                <TabBar v-model="view" name="view" :label="t('views')" :tabs="views" />
-                <div id="view-panel" class="canvas" role="tabpanel" :aria-labelledby="`view-${view}`">
+        <TabBar v-model="tab" class="tabs" name="view" :label="t('views')" :tabs="tabs" @pick="onTab" />
+
+        <main id="view-panel" role="tabpanel" :aria-labelledby="`view-${tab}`">
+            <section class="drawings">
+                <div class="canvas">
                     <PlanView
                         v-if="view === 'plan'"
                         :room="room"
@@ -180,6 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                         :selection="selection"
                         @select="select"
                         @edit="editNumber"
+                        @open="open"
                         @reshape="(next) => change(() => next)"
                         @locked="locked = $event"
                     />
@@ -192,6 +225,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                             @select="select"
                             @change="replaceObject"
                             @edit="editNumber"
+                            @open="open"
                             @locked="locked = $event"
                         />
                         <div class="steps">
@@ -205,7 +239,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                             <span v-if="currentWall.objects.length > 0" class="hint soft small">{{ t('dragHint') }}</span>
                         </div>
                     </template>
-                    <SpaceView v-else :room="room" :analysis="analysis" :selection="selection" @select="select" />
+                    <SpaceView v-else :room="room" :analysis="analysis" :selection="selection" @select="select" @open="open" />
                     <div v-if="locked" class="locked notice" role="status">
                         <p>{{ lockedText }}</p>
                         <button type="button" class="button" @click="editNumber(locked)">{{ t('lockedChange') }}</button>
@@ -222,28 +256,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
                     :selection="selection"
                     :view="view"
                     @edit="editNumber"
-                    @open="openPanel"
-                    @front="view = 'wall'"
+                    @open="openTab"
+                    @panel="drawer = true"
+                    @properties="opened = $event"
                 />
             </section>
 
-            <section class="side" :class="{ closed: !panelOpen }" :aria-label="t('panels')">
+            <section class="side" :class="{ closed: !drawer }" :aria-label="t('panels')">
                 <div class="side-head">
-                    <TabBar v-model="panel" name="panel" :label="t('panels')" :tabs="panels" @pick="panelOpen = true" />
-                    <button type="button" class="button icon plain fold" :aria-label="t('closePanel')" @click="panelOpen = false">
+                    <strong>{{ t(TABS[tab].title) }}</strong>
+                    <button type="button" class="button icon plain" :aria-label="t('closePanel')" @click="drawer = false">
                         <AppIcon name="down" />
                     </button>
                 </div>
-                <div id="panel-panel" ref="content" class="content" role="tabpanel" :aria-labelledby="`panel-${panel}`">
-                    <MeasurePanel v-if="panel === 'measure'" :editor="editor" />
-                    <CheckPanel v-else-if="panel === 'check'" :editor="editor" />
-                    <!-- On a phone the new thing is under the panel: show it. -->
-                    <ObjectsPanel v-else-if="panel === 'objects'" :editor="editor" @added="panelOpen = false" />
-                    <FilesPanel v-else :editor="editor" :sheet-link="`#/room/${room.id}/sheet`" />
+                <div id="panel-panel" ref="content" class="content">
+                    <template v-if="tab === 'plan'">
+                        <section v-if="selectedObject" class="picked selected">
+                            <h2>{{ objectName(room, selectedObject.wall.id, selectedObject.object.id) }}</h2>
+                            <ObjectProperties :editor="editor" v-bind="selectedObject" flow="object" />
+                        </section>
+                        <MeasurePanel :editor="editor" />
+                    </template>
+                    <CheckPanel v-else-if="tab === 'check'" :editor="editor" />
+                    <FilesPanel v-else-if="tab === 'files'" :editor="editor" :sheet-link="`#/room/${room.id}/sheet`" />
+                    <!-- On a phone the new thing is under the drawer: show it. -->
+                    <WallPanel v-else :editor="editor" @added="drawer = false" />
                     <footer><SettingsMenu /></footer>
                 </div>
             </section>
         </main>
+        <ObjectSheet v-if="opened" :id="opened" :key="opened" :editor="editor" @close="opened = null" />
         <NumberSheet
             v-if="sheet"
             :room="room"
@@ -261,8 +303,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 .editor {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto minmax(0, 1fr);
     height: 100svh;
+    height: 100dvh;
 }
 
 header {
@@ -304,7 +347,12 @@ header {
     font-weight: 650;
 }
 
+.tabs {
+    background: var(--film);
+}
+
 main {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 27rem;
     min-height: 0;
@@ -312,14 +360,10 @@ main {
 
 .drawings {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr) auto auto;
     min-width: 0;
     min-height: 0;
     padding: 0 1rem 0.75rem;
-}
-
-.drawings > :first-child {
-    max-width: 20rem;
 }
 
 .canvas {
@@ -349,7 +393,7 @@ main {
 
 /* Only a phone needs these: a wide screen shows all numbers beside the drawing. */
 .step-bar,
-.fold {
+.side-head {
     display: none;
 }
 
@@ -360,17 +404,26 @@ main {
 
 .side {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     min-width: 0;
     min-height: 0;
     background: var(--sheet);
 }
 
 .side-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 1rem;
     border-bottom: 1px solid var(--line);
-    background: var(--sheet);
+}
+
+.picked {
+    display: grid;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding: 0.75rem;
+    background: var(--film);
+    box-shadow: inset 6px 0 0 var(--tape);
 }
 
 .content {
@@ -385,49 +438,64 @@ footer {
     border-top: 1px solid var(--line);
 }
 
+@media (min-width: 56.01rem) {
+    .tabs {
+        padding: 0 1rem;
+    }
+
+    .tabs :deep(button) {
+        flex: 0 0 auto;
+        padding: 0 1.25rem;
+    }
+}
+
 @media (max-width: 56rem) {
-    /* On a phone the drawing stays on top and the numbers scroll under it. */
+    /* On a phone the drawing has the whole screen. The numbers are a drawer above it. */
     main {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: minmax(13rem, 42%) minmax(0, 1fr);
     }
 
-    main:has(.closed) {
-        grid-template-rows: minmax(0, 1fr) auto;
+    .side {
+        position: absolute;
+        inset: auto 0 0;
+        grid-template-rows: auto minmax(0, 1fr);
+        max-height: 70%;
+        border-top: 2px solid var(--ink);
+        border-radius: 10px 10px 0 0;
+        box-shadow: 0 -6px 24px rgb(10 25 24 / 25%);
     }
 
-    .closed .content,
-    .closed .fold {
+    .side.closed {
         display: none;
     }
 
-    .closed :deep([role='tab']) {
-        border-bottom-color: transparent;
-        font-weight: 400;
-    }
-
-    .fold {
-        display: inline-flex;
-    }
-
-    .drawings:has(+ .closed) .step-bar {
+    .step-bar,
+    .side-head {
         display: flex;
     }
 
-    .drawings:has(+ .closed) {
-        grid-template-rows: auto minmax(0, 1fr) auto auto;
-    }
-
     .drawings {
-        padding: 0 0.5rem 0.375rem;
+        padding: 0;
     }
 
-    .drawings > :first-child {
-        max-width: none;
+    .drawings > :not(.canvas) {
+        margin: 0 0.5rem;
     }
 
     .hint {
         display: none;
+    }
+}
+
+@media (max-width: 56rem) and (prefers-reduced-motion: no-preference) {
+    .side {
+        animation: rise 0.18s ease-out;
+    }
+}
+
+@keyframes rise {
+    from {
+        transform: translateY(40%);
     }
 }
 </style>

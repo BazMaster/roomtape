@@ -17,6 +17,7 @@ const LAYERS = [
     { name: 'WALLS', colour: 7 },
     { name: 'OPENINGS', colour: 5 },
     { name: 'SERVICES', colour: 1 },
+    { name: 'OBJECTS', colour: 8 },
     { name: 'CONTROL', colour: 3 },
     { name: 'DIM_MEASURED', colour: 7 },
     { name: 'DIM_ASSUMED', colour: 30 },
@@ -138,7 +139,7 @@ export function toDxf(room: Room, analysis: Analysis): string {
 
         for (const object of wall.objects) {
             const box = placeObject(object, length);
-            const layer = isOpening(object.kind) ? 'OPENINGS' : 'SERVICES';
+            const layer = isOpening(object.kind) ? 'OPENINGS' : object.kind === 'custom' ? 'OBJECTS' : 'SERVICES';
             // Openings are drawn outwards, everything else into the room.
             const out = isOpening(object.kind) ? 100 : -(object.depth?.mm ?? 40);
             const outline = [at(box.left, 0), at(box.left, out), at(box.right, out), at(box.right, 0)];

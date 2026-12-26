@@ -53,7 +53,7 @@ test('finds the misread wall after a few more readings', async ({ page }) => {
         await page.keyboard.press('Enter');
         await expect(page.getByLabel('Reading 1', { exact: true })).toBeVisible();
     }
-    await panelTab(page, 'Measure').click();
+    await panelTab(page, 'Plan').click();
     await page.getByLabel('Corner 1', { exact: true }).fill('90');
     await page.keyboard.press('Enter');
     await page.keyboard.type('90');
@@ -91,14 +91,13 @@ test('keeps the room after a reload, and undo works', async ({ page }) => {
 
 test('puts things on a wall and warns when they do not fit', async ({ page }) => {
     await newRectangle(page);
-    await panelTab(page, 'On walls').click();
+    await panelTab(page, 'Walls').click();
     await page.getByRole('button', { name: 'Door', exact: true }).click();
     await page.getByLabel('Distance from the corner', { exact: true }).fill('3500');
     await page.keyboard.press('Enter');
-    await expect(page.getByText('Door does not fit on the wall. Wall A: 300 mm too far to the right.')).toBeVisible();
+    await expect(page.locator('#panel-panel').getByText('Door does not fit on the wall. Wall A: 300 mm too far to the right.')).toBeVisible();
 
-    // The same door is selected in the wall view, where it can be dragged back.
-    await page.getByRole('tab', { name: 'Wall', exact: true }).click();
+    // The same door is selected on the drawing beside the numbers, where it can be dragged back.
     const door = page.getByRole('group', { name: 'Wall A seen' }).getByRole('button', { name: 'Door' });
     await expect(door).toHaveAttribute('aria-pressed', 'true');
     const dragLeft = async (): Promise<void> => {
@@ -112,10 +111,10 @@ test('puts things on a wall and warns when they do not fit', async ({ page }) =>
     // A typed distance counts as measured and holds the door until the person says it is a guess.
     await dragLeft();
     await expect(page.getByText('Door: distance from the corner is measured, so dragging does not change it.')).toBeVisible();
-    await expect(page.getByText('does not fit on the wall')).toHaveCount(1);
+    await expect(page.locator('#panel-panel').getByText('does not fit on the wall')).toHaveCount(1);
     await page.getByRole('button', { name: 'Distance from the corner: mark as assumed' }).click();
     await dragLeft();
-    await expect(page.getByText('does not fit on the wall')).toHaveCount(0);
+    await expect(page.locator('#panel-panel').getByText('does not fit on the wall')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Distance from the corner: mark as measured' })).toBeVisible();
 });
 

@@ -23,9 +23,11 @@ const props = withDefaults(
         flow?: string;
         wrong?: boolean;
         hideLabel?: boolean;
+        /** Shows the status as a mark without words. */
+        short?: boolean;
         note?: string | undefined;
     }>(),
-    { unit: 'mm', status: undefined, flow: 'main', wrong: false, hideLabel: false, note: undefined },
+    { unit: 'mm', status: undefined, flow: 'main', wrong: false, hideLabel: false, short: false, note: undefined },
 );
 
 const emit = defineEmits<{ change: [value: number, measured: boolean]; focus: [] }>();
@@ -123,7 +125,7 @@ function toggle(): void {
                 :title="t(status === 'measured' ? 'markAssumed' : 'markMeasured', { name: label })"
                 @click="toggle"
             >
-                <span class="mark" aria-hidden="true"></span>{{ statusName(status) }}
+                <span class="mark" aria-hidden="true"></span><span v-if="!short">{{ statusName(status) }}</span>
             </button>
         </div>
         <p v-if="error || note" :id="`${id}-note`" class="note small" :role="error ? 'alert' : undefined">

@@ -26,7 +26,7 @@ function flat(
     [offset, bottom, width, height]: [Length, Length, Length, Length],
     depth: Length | null = null,
 ): WallObject {
-    return { id, kind, from, offset, bottom, width, height, depth };
+    return { id, kind, name: null, overlaps: false, from, offset, bottom, width, height, depth };
 }
 
 const diagonal = (id: string, from: string, to: string, mm: number): Diagonal => ({ id, from, to, mm });

@@ -23,10 +23,30 @@ describe('room file', () => {
         }
     });
 
+    it('reads files of version 1, where things had no own name', () => {
+        const old = readChanged((file) => {
+            file.version = 1;
+            for (const wall of file.room.walls) {
+                for (const object of wall.objects) {
+                    delete object.name;
+                    delete object.overlaps;
+                }
+            }
+        });
+        expect(old).toEqual({ ok: true, room: example });
+    });
+
+    it('keeps an own object with its name', () => {
+        const [first, ...rest] = example.walls;
+        const own = { ...first!.objects[0]!, id: 'own', kind: 'custom', name: 'Полка', overlaps: true, depth: { mm: 18, measured: false } } as const;
+        const room = { ...example, walls: [{ ...first!, objects: [own] }, ...rest] };
+        expect(readRoomFile(writeRoomFile(room))).toEqual({ ok: true, room });
+    });
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const bad: [name: string, change: (file: any) => void, problem: ReadProblem, path: string][] = [
         ['another format', (f) => (f.format = 'other'), 'not-roomtape', ''],
-        ['a newer version', (f) => (f.version = 2), 'newer-version', 'version'],
+        ['a newer version', (f) => (f.version = 3), 'newer-version', 'version'],
         ['no version', (f) => delete f.version, 'not-roomtape', 'version'],
         ['text instead of a number', (f) => (f.room.walls[2].length.mm = '1985'), 'wrong-type', 'room.walls[2].length.mm'],
         ['half a millimetre', (f) => (f.room.walls[0].length.mm = 10.5), 'wrong-type', 'room.walls[0].length.mm'],
@@ -37,6 +57,9 @@ describe('room file', () => {
         ['two walls', (f) => (f.room.walls.length = 2), 'out-of-range', 'room.walls'],
         ['an unknown object', (f) => (f.room.walls[0].objects[0].kind = 'lamp'), 'wrong-type', 'room.walls[0].objects[0].kind'],
         ['a window with a depth', (f) => (f.room.walls[0].objects[0].depth = { mm: 5, measured: true }), 'wrong-type', 'room.walls[0].objects[0].depth'],
+        ['an object without a name field', (f) => delete f.room.walls[0].objects[0].name, 'missing-field', 'room.walls[0].objects[0].name'],
+        ['an object with an empty name', (f) => (f.room.walls[0].objects[0].name = ' '), 'out-of-range', 'room.walls[0].objects[0].name'],
+        ['a new field in an old file', (f) => (f.version = 1), 'unknown-field', 'room.walls[0].objects[0].name'],
         ['the same wall twice', (f) => (f.room.walls[1].id = f.room.walls[0].id), 'duplicate', 'room.walls'],
         ['a diagonal to nowhere', (f) => (f.room.diagonals[0].to = 'nowhere'), 'broken-link', 'room.diagonals[0]'],
         ['a diagonal along a wall', (f) => (f.room.diagonals[0].to = 'wall-b'), 'broken-link', 'room.diagonals[0]'],

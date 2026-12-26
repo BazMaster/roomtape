@@ -1,5 +1,5 @@
 import { areNeighbours, LIMITS, type Diagonal, type ObjectKind, type Room, type Wall, type WallObject } from './model';
-import { placeObject, USUAL_SIZE } from './objects';
+import { freePlace, obstacles, placeObject, USUAL_SIZE } from './objects';
 
 /**
  * Every change of the room is a function from the old room to a new one. The old
@@ -154,20 +154,30 @@ export function canAddDiagonal(room: Room, from: string, to: string): boolean {
     return !room.diagonals.some((d) => (d.from === from && d.to === to) || (d.from === to && d.to === from));
 }
 
+/** Puts a new thing where nothing else is. On a full wall it lies over the others, and the check says so. */
 export function addObject(room: Room, wallId: string, kind: ObjectKind, drawnLength: number, newId: NewId): Room {
     const wall = room.walls.find(({ id }) => id === wallId);
     if (!wall || wall.objects.length >= LIMITS.objectsMax) return room;
     const size = USUAL_SIZE[kind];
     const width = Math.min(size.width, Math.max(1, Math.floor(drawnLength)));
     const bottom = Math.min(size.bottom, room.ceiling.mm - 1);
+    const height = Math.min(size.height, room.ceiling.mm - bottom);
+    const solid = obstacles({ overlaps: false }, wall.objects, drawnLength);
+    // A door stands on the floor.
+    const place = freePlace({ width, height, bottom }, solid, drawnLength, room.ceiling.mm, kind !== 'door') ?? {
+        left: (drawnLength - width) / 2,
+        bottom,
+    };
     const object: WallObject = {
         id: newId(),
         kind,
+        name: null,
+        overlaps: false,
         from: 'left',
-        offset: guess(Math.max(0, Math.round((drawnLength - width) / 2))),
-        bottom: guess(bottom),
+        offset: guess(Math.max(0, Math.round(place.left))),
+        bottom: guess(place.bottom),
         width: guess(width),
-        height: guess(Math.min(size.height, room.ceiling.mm - bottom)),
+        height: guess(height),
         depth: size.depth === null ? null : guess(size.depth),
     };
     return changeWall(room, wallId, (old) => ({ ...old, objects: [...old.objects, object] }));

@@ -45,7 +45,7 @@ test.describe('desktop', () => {
     test('dark wall view', async ({ page }) => {
         await page.emulateMedia({ colorScheme: 'dark' });
         await openExample(page);
-        await page.getByRole('tab', { name: 'Wall', exact: true }).click();
+        await page.getByRole('tab', { name: 'Walls' }).click();
         await page.getByRole('group', { name: /Wall A seen/ }).getByRole('button', { name: 'Socket' }).click();
         await page.screenshot({ path: `${LOOK}/wall-dark.png` });
         await page.getByRole('tab', { name: '3D' }).click();
@@ -79,7 +79,7 @@ test.describe('phone', () => {
     test('a window with edges to drag', async ({ page }) => {
         await page.goto('./');
         await page.getByRole('button', { name: 'Rectangle' }).click();
-        await page.getByRole('tab', { name: 'Wall', exact: true }).click();
+        await page.getByRole('tab', { name: 'Walls' }).click();
         await page.getByRole('button', { name: 'Add', exact: true }).click();
         await page.getByRole('button', { name: 'Window', exact: true }).click();
         await page.screenshot({ path: `${OUT}/phone-window.png` });
